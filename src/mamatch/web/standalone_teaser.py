@@ -1,4 +1,4 @@
-"""Kimi's original standalone teaser prototype, under the demo gate only."""
+"""The example teaser page (fictional data), behind the demo access code."""
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
