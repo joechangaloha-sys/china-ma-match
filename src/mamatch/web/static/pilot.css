@@ -18,6 +18,7 @@ h2 { font-size: clamp(23px, 3vw, 30px); margin: 0; line-height: 1.35; }
 .callout p:last-child { margin-bottom: 0; }
 details { border-top: 1px solid var(--house-rule); padding: 12px 0; }
 summary { cursor: pointer; padding: 8px 0; }
+.preview-link { border-top: 1px solid var(--house-rule); padding: 20px 0 8px; margin: 0; }
 label { display: block; font-weight: 600; margin-bottom: 5px; }
 input, select, button { font: inherit; max-width: 100%; min-height: 46px; }
 input, select { width: 100%; border: 1px solid var(--house-muted); padding: 7px 10px; border-radius: 4px; background: white; }

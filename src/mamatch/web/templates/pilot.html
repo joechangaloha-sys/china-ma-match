@@ -17,7 +17,7 @@
   <link rel="canonical" href="{{ base_url }}{{ P }}/introduction">
   {% for edition in ['zh','en'] %}<link rel="alternate" hreflang="{{ edition }}" href="{{ base_url }}/{{ edition }}/introduction">{% endfor %}
   <link rel="stylesheet" href="/static/palette.css">
-  <link rel="stylesheet" href="/static/pilot.css?v=owners">
+  <link rel="stylesheet" href="/static/pilot.css?v=preview">
 </head>
 <body>
 <header><div class="wrap mast">
@@ -60,15 +60,7 @@
   <p>{{ T('第一次不用报公司名，也不用发报表。您可以直接回复转发这页的朋友，请他帮忙介绍。如果您是顾问，先把这页发给客户就好，等他愿意，再约个时间一起聊。', 'For the first conversation, you can keep the company name private and leave the financial statements for later. Reply to the friend who sent you this page and ask for an introduction. If you are an adviser, feel free to forward this page to your client and arrange a conversation together when they are ready.') }}</p>
   </section>
   <div class="signature">{{ T('Easy Deal 合伙人', 'Easy Deal partners') }}</div>
-  <details {% if entry_error %}open{% endif %}><summary>{{ T('受邀体验演示', 'Try the preview by invitation') }}</summary>
-    <p>{{ T('您可以用虚构企业体验匿名简介。请向介绍人领取访客体验码。', 'Use a fictional business to try an anonymous profile. Ask the person who invited you for the visitor code.') }}</p>
-    <form method="post" action="{{ P }}/visitor-preview">
-      <label for="invitation">{{ T('访客体验码', 'Visitor invitation code') }}</label>
-      {% if entry_error %}<p role="alert">{{ T('体验码不正确，请核对后再试。', 'That invitation code was not accepted. Please check it and try again.') }}</p>{% endif %}
-      <input type="password" id="invitation" name="invitation" required spellcheck="false" autocapitalize="none" autocomplete="off">
-      <button>{{ T('进入体验', 'Open the preview') }}</button>
-    </form>
-  </details>
+  <p class="preview-link"><a href="{{ P }}/preview">{{ T('用虚构企业体验匿名简介', 'Try an anonymous profile with a fictional business') }} →</a></p>
 {% endif %}
 </main>
 <footer><div class="wrap">Easy Deal {% if cfg.PUBLIC_BASE_URL.rstrip('/') in ('https://easydeal.com.cn', 'https://www.easydeal.com.cn') %} · <a lang="zh-CN" href="https://beian.miit.gov.cn/">京ICP备2024097692号-2</a>{% endif %}</div></footer>
