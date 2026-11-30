@@ -143,9 +143,9 @@ def test_standalone_kimi_teaser_and_assets_need_passcode_in_demo_mode(demo_app, 
     page = c.get('/teaser-demo/')
     assert page.status_code == 200
     assert 'Project Willow' in page.text
-    assert 'Kimi’s original standalone teaser' in page.text
+    assert 'Example teaser' in page.text and 'Kimi' not in page.text
     assert 'id="teaser-content"' in page.text and 'id="print-button"' in page.text
-    assert 'Fictional preview' in page.text and 'Ready for demo' not in page.text
+    assert 'Fictional example' in page.text and 'Ready for demo' not in page.text
     for path in protected:
         r = c.get(path)
         assert r.status_code == 200, path
@@ -257,9 +257,8 @@ def test_chinese_teaser_uses_the_same_shell_controls_and_styles_as_english(demo_
     for page in pages:
         assert page.status_code == 200
         parser = Structure(); parser.feed(page.text); structures.append(parser.items)
-        assert 'assets/styles.css?v=navy-20261031' in page.text
-        for control in ('render-button','checks-button','copy-button','download-button','print-button',
-                        'tab-button-checks','tab-button-data','tab-button-rules'):
+        assert 'assets/styles.css?v=clean-20261130' in page.text
+        for control in ('copy-button', 'print-button', 'teaser-content'):
             assert f'id="{control}"' in page.text
     assert structures[0] == structures[1]
     assert 'href="/en/teaser-demo/"' in pages[1].text
