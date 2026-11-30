@@ -43,11 +43,6 @@ def valid_cookie(value: str | None, now: int | None = None) -> bool:
     return expires > (now or int(time.time())) and hmac.compare_digest(signature, _signature(expires))
 
 
-def visitor_code() -> str:
-    """A shareable invitation cannot be used to sign a staff session."""
-    return hmac.new(config.DEMO_ACCESS_KEY.encode(), b"easydeal-owner-preview-v1", hashlib.sha256).hexdigest()[:32]
-
-
 def safe_next(value: str) -> str:
     return value if value.startswith("/") and not value.startswith("//") and len(value) <= 500 else "/"
 
@@ -150,24 +145,22 @@ def services(request: Request):
     return render(request, "services.html")
 
 
-@router.post("/visitor-preview", response_class=HTMLResponse)
-def visitor_preview(request: Request, invitation: str = Form("")):
-    if not config.DEMO_MODE or not config.DEMO_ACCESS_KEY:
+@router.api_route("/preview", methods=["GET", "HEAD"], response_class=HTMLResponse)
+def profile_preview(request: Request):
+    """The fictional anonymous-profile preview; open to everyone, no code needed."""
+    if not config.DEMO_MODE:
         raise HTTPException(404)
-    accepted = hmac.compare_digest(invitation.strip().encode(), visitor_code().encode())
-    response = render(request, "pilot.html", preview=accepted, entry_error=not accepted)
-    response.status_code = 200 if accepted else 403
+    response = render(request, "pilot.html", preview=True, entry_error=False)
     response.headers["Cache-Control"] = "no-store"
     return response
 
 
-@router.get("/internal/visitor-invitation", response_class=HTMLResponse)
-def staff_invitation(request: Request, user=Depends(require("deal_manager"))):
-    if not config.DEMO_MODE or not config.DEMO_ACCESS_KEY:
+@router.post("/visitor-preview")
+def visitor_preview(request: Request):
+    """Old invitation form: the preview no longer needs a code, so just send people to it."""
+    if not config.DEMO_MODE:
         raise HTTPException(404)
-    response = render(request, "visitor_invitation.html", user, portal="internal", invitation=visitor_code())
-    response.headers["Cache-Control"] = "no-store"
-    return response
+    return RedirectResponse(f"/{get_lang(request)}/preview", status_code=303)
 
 
 @router.get("/demo-access", response_class=HTMLResponse)
