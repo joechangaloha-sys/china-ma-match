@@ -8,17 +8,20 @@ import hashlib
 import hmac
 import time
 from urllib.parse import quote
+from xml.etree import ElementTree
 
-from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .. import config
-from .common import get_session, render
+from .common import get_lang, get_session, render, require
 
 router = APIRouter()
 COOKIE = "mm_demo_access"
+MARKETING_PATHS = ("/introduction", "/services")
+CRAWL_FILES = ("/robots.txt", "/sitemap.xml")
 
 
 def _signature(expires: int) -> str:
@@ -33,6 +36,11 @@ def valid_cookie(value: str | None, now: int | None = None) -> bool:
         return False
     expires = int(expiry)
     return expires > (now or int(time.time())) and hmac.compare_digest(signature, _signature(expires))
+
+
+def visitor_code() -> str:
+    """A shareable invitation cannot be used to sign a staff session."""
+    return hmac.new(config.DEMO_ACCESS_KEY.encode(), b"easydeal-owner-preview-v1", hashlib.sha256).hexdigest()[:32]
 
 
 def safe_next(value: str) -> str:
@@ -61,6 +69,17 @@ class DemoAccess:
 
         path = scope["path"]
         request = Request(scope)
+        if path in MARKETING_PATHS + CRAWL_FILES and request.method in {"GET", "HEAD"}:
+            await self.app(scope, receive, send)
+            return
+        if path == "/visitor-preview" and request.method == "POST":
+            await self.app(scope, receive, send_noindex)
+            return
+        if path == "/" and request.method in {"GET", "HEAD"} and not valid_cookie(request.cookies.get(COOKIE)):
+            response = RedirectResponse(f"/{get_lang(request)}/introduction", status_code=302,
+                                        headers={"Cache-Control": "no-store", "Vary": "Cookie, Accept-Language"})
+            await response(scope, receive, send)
+            return
         if path in self.OPEN_PATHS or path.startswith("/static/") or valid_cookie(request.cookies.get(COOKIE)):
             await self.app(scope, receive, send_noindex)
             return
@@ -68,6 +87,68 @@ class DemoAccess:
         destination = path + (f"?{query}" if query else "")
         response = RedirectResponse(f"/demo-access?next={quote(destination, safe='')}", status_code=303)
         await response(scope, receive, send_noindex)
+
+
+def _marketing_urls():
+    base = (config.PUBLIC_BASE_URL or "https://easydeal.com.cn").rstrip("/")
+    return [f"{base}/{lang}{path}" for lang in ("zh", "en") for path in MARKETING_PATHS]
+
+
+@router.api_route("/robots.txt", methods=["GET", "HEAD"], response_class=PlainTextResponse)
+def robots():
+    if not config.DEMO_MODE:
+        raise HTTPException(404)
+    lines = ["User-agent: *", "Disallow: /"]
+    lines.extend(f"Allow: /{lang}{path}$" for lang in ("zh", "en") for path in MARKETING_PATHS)
+    base = (config.PUBLIC_BASE_URL or "https://easydeal.com.cn").rstrip("/")
+    lines.extend(["Allow: /static/", "Allow: /sitemap.xml$", f"Sitemap: {base}/sitemap.xml"])
+    return PlainTextResponse("\n".join(lines) + "\n")
+
+
+@router.api_route("/sitemap.xml", methods=["GET", "HEAD"])
+def sitemap():
+    if not config.DEMO_MODE:
+        raise HTTPException(404)
+    root = ElementTree.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
+    for url in _marketing_urls():
+        entry = ElementTree.SubElement(root, "url")
+        ElementTree.SubElement(entry, "loc").text = url
+    return Response(ElementTree.tostring(root, encoding="utf-8", xml_declaration=True),
+                    media_type="application/xml")
+
+
+@router.api_route("/introduction", methods=["GET", "HEAD"], response_class=HTMLResponse)
+def introduction(request: Request):
+    if not config.DEMO_MODE:
+        raise HTTPException(404)
+    return render(request, "pilot.html", preview=False, entry_error=False)
+
+
+@router.api_route("/services", methods=["GET", "HEAD"], response_class=HTMLResponse)
+def services(request: Request):
+    if not config.DEMO_MODE:
+        raise HTTPException(404)
+    return render(request, "services.html")
+
+
+@router.post("/visitor-preview", response_class=HTMLResponse)
+def visitor_preview(request: Request, invitation: str = Form("")):
+    if not config.DEMO_MODE or not config.DEMO_ACCESS_KEY:
+        raise HTTPException(404)
+    accepted = hmac.compare_digest(invitation.strip().encode(), visitor_code().encode())
+    response = render(request, "pilot.html", preview=accepted, entry_error=not accepted)
+    response.status_code = 200 if accepted else 403
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/internal/visitor-invitation", response_class=HTMLResponse)
+def staff_invitation(request: Request, user=Depends(require("deal_manager"))):
+    if not config.DEMO_MODE or not config.DEMO_ACCESS_KEY:
+        raise HTTPException(404)
+    response = render(request, "visitor_invitation.html", user, portal="internal", invitation=visitor_code())
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @router.get("/demo-access", response_class=HTMLResponse)
