@@ -2,7 +2,7 @@
 
 Disabled by default. Public pages (listings, sell page, fees, teaser and document demos) and the public
 sell, enquiry and report forms open without the passcode. The introduction and services pages are also
-open to search engines; without the passcode, / goes to the introduction page. Signing in, registering,
+open to search engines and link into the main site. Signing in, registering,
 invitations, /internal and every other form still need it, because the shared demo sign-ins use a
 password that is in the public repository. The normal role, object and workflow permissions still apply after it. No real data should
 be used in demo mode.
@@ -21,7 +21,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .. import config
-from .common import get_lang, get_session, render, require
+from .common import get_session, render
 
 router = APIRouter()
 COOKIE = "mm_demo_access"
@@ -86,14 +86,6 @@ class DemoAccess:
         if path in MARKETING_PATHS + CRAWL_FILES and request.method in {"GET", "HEAD"}:
             await self.app(scope, receive, send)
             return
-        if path == "/visitor-preview" and request.method == "POST":
-            await self.app(scope, receive, send_noindex)
-            return
-        if path == "/" and request.method in {"GET", "HEAD"} and not valid_cookie(request.cookies.get(COOKIE)):
-            response = RedirectResponse(f"/{get_lang(request)}/introduction", status_code=302,
-                                        headers={"Cache-Control": "no-store", "Vary": "Cookie, Accept-Language"})
-            await response(scope, receive, send)
-            return
         if self.is_open(scope["method"], path) or valid_cookie(request.cookies.get(COOKIE)):
             await self.app(scope, receive, send_noindex)
             return
@@ -135,7 +127,7 @@ def sitemap():
 def introduction(request: Request):
     if not config.DEMO_MODE:
         raise HTTPException(404)
-    return render(request, "pilot.html", preview=False, entry_error=False)
+    return render(request, "pilot.html")
 
 
 @router.api_route("/services", methods=["GET", "HEAD"], response_class=HTMLResponse)
@@ -143,24 +135,6 @@ def services(request: Request):
     if not config.DEMO_MODE:
         raise HTTPException(404)
     return render(request, "services.html")
-
-
-@router.api_route("/preview", methods=["GET", "HEAD"], response_class=HTMLResponse)
-def profile_preview(request: Request):
-    """The fictional anonymous-profile preview; open to everyone, no code needed."""
-    if not config.DEMO_MODE:
-        raise HTTPException(404)
-    response = render(request, "pilot.html", preview=True, entry_error=False)
-    response.headers["Cache-Control"] = "no-store"
-    return response
-
-
-@router.post("/visitor-preview")
-def visitor_preview(request: Request):
-    """Old invitation form: the preview no longer needs a code, so just send people to it."""
-    if not config.DEMO_MODE:
-        raise HTTPException(404)
-    return RedirectResponse(f"/{get_lang(request)}/preview", status_code=303)
 
 
 @router.get("/demo-access", response_class=HTMLResponse)

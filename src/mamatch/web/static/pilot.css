@@ -18,7 +18,6 @@ h2 { font-size: clamp(23px, 3vw, 30px); margin: 0; line-height: 1.35; }
 .callout p:last-child { margin-bottom: 0; }
 details { border-top: 1px solid var(--house-rule); padding: 12px 0; }
 summary { cursor: pointer; padding: 8px 0; }
-.preview-link { border-top: 1px solid var(--house-rule); padding: 20px 0 8px; margin: 0; }
 label { display: block; font-weight: 600; margin-bottom: 5px; }
 input, select, button { font: inherit; max-width: 100%; min-height: 46px; }
 input, select { width: 100%; border: 1px solid var(--house-muted); padding: 7px 10px; border-radius: 4px; background: white; }
@@ -31,3 +30,11 @@ footer { padding: 20px 0; border-top: 1px solid var(--house-rule); font-size: 14
 .welcome-brochure strong { display: block; padding: 10px 16px; }
 .welcome-brochure a:hover strong, .welcome-brochure a:focus-visible strong { text-decoration: underline; }
 .welcome-brochure figcaption { margin-top: 4px; color: var(--house-muted); font-size: 13px; }
+
+.mast { flex-wrap: wrap; row-gap: 4px; padding: 10px 0; }
+.site-links { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 15px; margin-left: auto; margin-right: 18px; }
+.site-links a { text-decoration: none; }
+.site-links a:hover { text-decoration: underline; }
+.enter-site { border-top: 1px solid var(--house-rule); padding-top: 24px; margin-top: 8px; }
+.enter-site .button { display: inline-block; background: var(--house-navy); color: #fff; text-decoration: none; padding: 12px 20px; border-radius: 4px; font-weight: 600; }
+@media (max-width: 640px) { .site-links { order: 3; width: 100%; margin: 0; font-size: 14px; } }
