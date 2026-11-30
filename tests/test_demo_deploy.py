@@ -70,16 +70,22 @@ def test_demo_gate_still_rejects_inner_or_partial_passcode(demo_app):
         assert wrong.status_code == 200 and "Incorrect demo passcode" in wrong.text
 
 
-def test_public_pages_and_forms_open_without_passcode(demo_app):
+def test_main_pages_and_forms_need_passcode_and_root_starts_at_introduction(demo_app):
     c = TestClient(demo_app, follow_redirects=False)
-    for path in ["/", "/opportunities", "/opportunities?sector=machinery", "/sell", "/fees", "/zh/opportunities"]:
+    for lang in ("zh", "en"):
+        root = c.get(f"/{lang}/")
+        assert root.status_code == 302 and root.headers["location"] == f"/{lang}/introduction"
+    for path in ["/opportunities", "/opportunities?sector=machinery", "/sell", "/fees", "/zh/opportunities"]:
         page = c.get(path)
-        assert page.status_code in (200, 302), path
-        assert "demo-access" not in page.headers.get("location", ""), path
+        assert page.status_code == 303 and "/demo-access?next=" in page.headers["location"], path
         assert page.headers["x-robots-tag"] == "noindex, nofollow, noarchive"
     sent = c.post("/sell", data={"company": "示例公司", "name": "Test", "phone": "13800000000"})
-    assert not sent.headers.get("location", "").startswith("/demo-access")
+    assert sent.status_code == 303 and "/demo-access?next=" in sent.headers["location"]
     assert "mm_demo_access" not in c.cookies
+    c.post("/demo-access", data={"access_key": PASSCODE})
+    for path in ["/zh/", "/en/", "/opportunities", "/sell", "/fees"]:
+        assert c.get(path).status_code == 200, path
+    assert c.get("/zh/demo-access?next=/zh/fees").headers["location"] == "/zh/fees"  # code already entered
 
 
 @pytest.mark.parametrize("method,path", [
@@ -127,12 +133,13 @@ def test_demo_mode_requires_a_real_passcode(monkeypatch):
         config.validate_runtime()
 
 
-def test_standalone_kimi_teaser_and_assets_are_public_in_demo_mode(demo_app, monkeypatch):
+def test_standalone_kimi_teaser_and_assets_need_passcode_in_demo_mode(demo_app, monkeypatch):
     c = TestClient(demo_app, follow_redirects=False)
     protected = ['/teaser-demo/', '/teaser-demo/assets/app.js', '/teaser-demo/assets/styles.css',
                  '/teaser-demo/assets/favicon.svg', '/teaser-demo/data/teaser.json']
     for path in protected:
-        assert c.get(path).status_code == 200, path
+        assert c.get(path).status_code == 303, path
+    c.post('/demo-access', data={'access_key': PASSCODE})
     page = c.get('/teaser-demo/')
     assert page.status_code == 200
     assert 'Project Willow' in page.text
@@ -146,7 +153,7 @@ def test_standalone_kimi_teaser_and_assets_are_public_in_demo_mode(demo_app, mon
     assert c.get('/teaser-demo/data/teaser.json').json()['project_code'] == 'Project Willow'
     assert c.get('/teaser-demo/unknown.txt').status_code == 404
     assert c.get('/teaser-demo/assets/%2e%2e/%2e%2e/config.py').status_code == 404
-    for lang in ('zh', 'en'):  # the homepage opens without the passcode
+    for lang in ('zh', 'en'):  # homepage after the passcode
         home = c.get(f'/{lang}/').text
         assert home.count(f'href="/{lang}/teaser-demo/"') >= 2  # menu and prominent homepage action
         assert c.get(f'/{lang}/teaser-demo/').status_code == 200
@@ -156,7 +163,7 @@ def test_standalone_kimi_teaser_and_assets_are_public_in_demo_mode(demo_app, mon
     assert 'href="/en/teaser-demo/"' not in c.get('/en/').text
 
 
-def test_document_demos_are_public_bilingual_and_do_not_create_deals(demo_app, monkeypatch):
+def test_document_demos_are_bilingual_and_do_not_create_deals(demo_app, monkeypatch):
     from mamatch.db import get_engine
     from sqlalchemy import text
     def counts():
@@ -165,8 +172,8 @@ def test_document_demos_are_public_bilingual_and_do_not_create_deals(demo_app, m
                     for table in ('targets', 'matches', 'deal_handoffs', 'handoff_events')]
     before = counts()
     c = TestClient(demo_app, follow_redirects=False)
-    assert c.get('/en/document-demos/info-memo').status_code == 200
-    c.post('/demo-access', data={'access_key': PASSCODE})  # past the gate, so POSTs reach the route
+    assert c.get('/en/document-demos/info-memo').status_code == 303  # behind the passcode
+    c.post('/demo-access', data={'access_key': PASSCODE})
     for lang in ('en', 'zh'):
         hub = c.get(f'/{lang}/document-demos')
         assert hub.status_code == 200
@@ -331,24 +338,30 @@ def test_scanner_setup_enables_only_needed_version_command():
 def test_introduction_and_brochure_lead_into_the_main_site(demo_app, lang, headline, home):
     c = TestClient(demo_app, follow_redirects=False)
     root = c.get(f"/{lang}/")
-    assert root.status_code == 200 and home in root.text  # homepage, no detour to the introduction
+    assert root.status_code == 302 and root.headers["location"] == f"/{lang}/introduction"
     for path in ("/introduction", "/services"):
         page = c.get(f"/{lang}{path}")
         assert page.status_code == 200 and "x-robots-tag" not in page.headers
         assert "/internal/" not in page.text and 'type="password"' not in page.text
-        for target in ("/", "/opportunities", "/sell", "/buy", "/fees"):
+        assert f'href="/{lang}/introduction"' in page.text  # brand link
+        assert f'href="/{lang}/demo-access?next=/"' in page.text  # enter the site with the code
+        for target in ("/opportunities", "/sell", "/buy", "/fees"):
             assert f'href="/{lang}{target}"' in page.text, (path, target)
+            assert c.get(f"/{lang}{target}").headers["location"].startswith(f"/{lang}/demo-access?next=")
         assert "/preview" not in page.text
     introduction = c.get(f"/{lang}/introduction")
     assert headline in introduction.text and f'/{lang}/services' in introduction.text
     brochure = c.get(f"/{lang}/services")
     assert ("两份报价" if lang == "zh" else "Do the two offers") in brochure.text
     assert "/static/easydeal-businesses.jpg" in brochure.text
-    assert c.get(f"/{lang}/preview").status_code == 404
+    assert c.get(f"/{lang}/preview").status_code == 303  # unknown pages ask for the code too
     assert not c.cookies
     for path in ("/internal", "/login"):
         r = c.get(f"/{lang}{path}")
         assert r.status_code == 303 and "/demo-access" in r.headers["location"]
+    entered = c.post(f"/{lang}/demo-access", data={"access_key": PASSCODE, "next": "/"})
+    assert entered.headers["location"] == f"/{lang}/"
+    assert home in c.get(f"/{lang}/").text  # with the code, / is the homepage
 
 
 def test_public_marketing_crawl_files(demo_app, monkeypatch):

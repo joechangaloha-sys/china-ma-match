@@ -15,7 +15,7 @@
   <script src="/static/services.js" defer></script>
 </head>
 <body>
-<header><div class="wrap mast"><a class="brand" href="{{ P }}/">Easy Deal</a>
+<header><div class="wrap mast"><a class="brand" href="{{ P }}/introduction">Easy Deal</a>
 <nav class="site-links" aria-label="{{ T('网站', 'Site') }}"><a href="{{ P }}/opportunities">{{ T('在售企业', 'Businesses for sale') }}</a><a href="{{ P }}/sell">{{ T('出售企业', 'Sell') }}</a><a href="{{ P }}/buy">{{ T('收购企业', 'Buy') }}</a><a href="{{ P }}/fees">{{ T('费用', 'Fees') }}</a></nav>
 <nav aria-label="{{ T('语言','Language') }}"><a href="/zh/services" lang="zh-CN" {% if lang == 'zh' %}aria-current="page"{% endif %}>中文</a> · <a href="/en/services" lang="en" {% if lang == 'en' %}aria-current="page"{% endif %}>English</a></nav></div></header>
 <main class="wrap">
@@ -53,6 +53,6 @@
 <p>{{ T('假设以 2,000 万元成交，已付一次准备费及一期推介费。试点期成功费率为 %g%%，最低 %s 元，以下金额均为税前。','Assume a closing price of RMB 20 million, with preparation and one outreach period already paid. The pilot success fee is %g%% with a minimum of RMB %s. All figures are before tax.')|format(cfg.SUCCESS_FEE_RATE * 100, '{:,}'.format(cfg.SUCCESS_FEE_MIN_RMB)) }}</p>
 <dl>{% for label,amount in [(T('成功费总额','Gross success fee'),gross),(T('已付抵扣','Earlier fees credited'),credit),(T('交割时应付余额','Balance at closing'),gross-credit)] %}<div><dt>{{ label }}</dt><dd>{{ T('人民币','RMB') }} {{ '{:,.0f}'.format(amount) }}</dd></div>{% endfor %}</dl></details></div></section>
 <div class="closing"><h2>{{ T('手上有一门生意，想听听意见？','Have a business in mind?') }}</h2><p>{{ T('您可以把这页转给客户或合伙人。想私下聊聊，直接回复给您发来这页的人就好。第一次不用提供公司名称或财务报表。','Share this page with a client or partner. For a private conversation, reply to the person who sent it to you. You can leave the company name and accounts for later.') }}</p><a href="{{ P }}/introduction">{{ T('认识 Easy Deal 合伙人','About the Easy Deal partners') }} →</a></div>
-<p class="enter-site"><a class="button" href="{{ P }}/">{{ T('进入 Easy Deal 网站', 'Go to the Easy Deal website') }} →</a></p>
+<p class="enter-site"><a class="button" href="{{ P }}/demo-access?next=/">{{ T('进入 Easy Deal 网站', 'Go to the Easy Deal website') }} →</a></p>
 </main><footer><div class="wrap">{{ T('Easy Deal 合伙人','Easy Deal partners') }}{% if cfg.PUBLIC_BASE_URL.rstrip('/') in ('https://easydeal.com.cn', 'https://www.easydeal.com.cn') %} · <a lang="zh-CN" href="https://beian.miit.gov.cn/">京ICP备2024097692号-2</a>{% endif %}</div></footer>
 </body></html>

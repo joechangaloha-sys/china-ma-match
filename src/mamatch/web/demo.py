@@ -1,16 +1,14 @@
 """Passcode gate and health checks for an isolated fictional-data demo.
 
-Disabled by default. Public pages (listings, sell page, fees, teaser and document demos) and the public
-sell, enquiry and report forms open without the passcode. The introduction and services pages are also
-open to search engines and link into the main site. Signing in, registering,
-invitations, /internal and every other form still need it, because the shared demo sign-ins use a
-password that is in the public repository. The normal role, object and workflow permissions still apply after it. No real data should
-be used in demo mode.
+Disabled by default. Without the passcode, visitors see only the introduction and the illustrated
+services guide (both open to search engines), the crawl files and static assets; / takes them to the
+introduction. Every other page and form, including the homepage, listings and sign-in, asks for the
+passcode first. After it, the whole site is open and Sign in offers one-click demo roles. The normal
+role, object and workflow permissions still apply. No real data should be used in demo mode.
 """
 
 import hashlib
 import hmac
-import re
 import time
 from urllib.parse import quote
 from xml.etree import ElementTree
@@ -21,7 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .. import config
-from .common import get_session, render
+from .common import get_lang, get_session, render
 
 router = APIRouter()
 COOKIE = "mm_demo_access"
@@ -51,20 +49,10 @@ class DemoAccess:
     """Require a short-lived signed demo cookie; LanguageEditions runs outside this middleware."""
 
     OPEN_PATHS = {"/demo-access", "/health/live", "/health/ready"}
-    # Pages that lead to an account always need the passcode, even to view.
-    GATED_PREFIXES = ("/login", "/register", "/invite", "/internal", "/demo-role")
-    # Public text forms anyone may send without an account (no uploads).
-    OPEN_POSTS = re.compile(r"^/(sell|opportunities/\d+/(inquiry|report))/?$")
 
     @classmethod
     def is_open(cls, method: str, path: str) -> bool:
-        if path in cls.OPEN_PATHS or path.startswith("/static/"):
-            return True
-        if any(path == p or path.startswith(p + "/") for p in cls.GATED_PREFIXES):
-            return False
-        if method in ("GET", "HEAD"):
-            return True
-        return method == "POST" and bool(cls.OPEN_POSTS.match(path))
+        return path in cls.OPEN_PATHS or path.startswith("/static/")
 
     def __init__(self, app):
         self.app = app
@@ -86,7 +74,13 @@ class DemoAccess:
         if path in MARKETING_PATHS + CRAWL_FILES and request.method in {"GET", "HEAD"}:
             await self.app(scope, receive, send)
             return
-        if self.is_open(scope["method"], path) or valid_cookie(request.cookies.get(COOKIE)):
+        has_code = valid_cookie(request.cookies.get(COOKIE))
+        if path == "/" and request.method in {"GET", "HEAD"} and not has_code:
+            response = RedirectResponse(f"/{get_lang(request)}/introduction", status_code=302,
+                                        headers={"Cache-Control": "no-store", "Vary": "Cookie, Accept-Language"})
+            await response(scope, receive, send)
+            return
+        if self.is_open(scope["method"], path) or has_code:
             await self.app(scope, receive, send_noindex)
             return
         query = scope.get("query_string", b"").decode()
@@ -139,6 +133,8 @@ def services(request: Request):
 
 @router.get("/demo-access", response_class=HTMLResponse)
 def demo_access_page(request: Request, next: str = ""):
+    if valid_cookie(request.cookies.get(COOKIE)):  # already entered the code: go straight on
+        return RedirectResponse(safe_next(next), status_code=303)
     response = render(request, "demo_access.html", None, portal="public", next=safe_next(next))
     response.headers["Cache-Control"] = "no-store"
     return response
