@@ -8,6 +8,10 @@ Research brief for Kimi (26 Oct): `docs/kimi-handoff.md`; Kimi writes its findin
 
 Keep this file current after each meaningful piece of work (Joe's standing instruction).
 
+## Public marketing sitemap — 24 November 2026
+
+[Pull request 25](https://github.com/joechangaloha-sys/china-ma-match/pull/25) adds anonymous crawl instructions and a sitemap for the Chinese and English introduction and services pages on the production marketing branch. Private routes retain the existing demo gate. The production rollout and Google sitemap submission are pending.
+
 ## Sell page trust and wording fixes, plus a debug crawl — 18 November 2026
 
 A blind review of `/sell` (as an owner in their 60s, an accountant and a skeptical owner) found trust gaps, stiff
@@ -555,3 +559,16 @@ only under 640px, so laptops are unchanged.
   name/organization autocomplete hints.
 - Not changed, waiting on Joe's decision: the language switch still reads 英文 / Chinese (not 中文 / English).
 - Review PR: https://github.com/joechangaloha-sys/china-ma-match/pull/20. All 210 tests pass.
+
+## Beijing live server and combined branch (30 Nov 2026)
+
+- **Live site:** easydeal.com.cn runs on the Tencent Lighthouse server `82.157.169.23` (console region 北京六区,
+  instance `lhins-rob7k7eo`, 宝塔 image; the panel is not used to serve the site). The Singapore server is stopped.
+  Log in as `root` with Joe's SSH key, which was bound in the console on 30 Nov.
+- **Layout:** same Docker Compose project as Lighthouse (`mamatch-lighthouse`: web, PostgreSQL, Caddy), plus
+  server-only files in `/opt/mamatch`: `.env`, `Beijing.Caddyfile` (domain + www redirect) and
+  `beijing.compose.yaml` (pins the web image tag `easydeal-beijing:<tag>`).
+- **Until 30 Nov the server built from a local branch** with 7 commits not on main (3 never pushed). They're
+  backed up as `beijing/live-2026-11-30` and merged with the open-pages gate (#26) in #27.
+- **Deploy:** `deploy/lighthouse/deploy_beijing.sh [branch]` switches `/opt/mamatch-src` to GitHub, builds
+  `easydeal-beijing:<commit>`, updates the pinned tag and restarts only `web`. `--rollback` restores the previous tag.
