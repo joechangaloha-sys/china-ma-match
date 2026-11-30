@@ -1,5 +1,12 @@
 # mamatch Lighthouse demo — upload and operating guide
 
+> **Live site (from 30 Nov 2026): easydeal.com.cn runs on the Beijing Lighthouse server `82.157.169.23`
+> (instance 宝塔Linux面板-1sLi), logged in as `root` with Joe's SSH key. Deploy it with
+> `deploy/lighthouse/deploy_beijing.sh` (after `git push`); undo the last deploy with
+> `deploy/lighthouse/deploy_beijing.sh --rollback`. The Singapore server below is stopped, and `deploy.sh`
+> still targets it.**
+
+
 This package is for Joe's Tencent Cloud International Lighthouse server:
 
 - Public IP: `43.153.223.242`
