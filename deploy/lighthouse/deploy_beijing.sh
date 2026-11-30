@@ -54,6 +54,9 @@ write_overlay() {
 services:
   web:
     image: $1
+    build:
+      args:
+        PIP_INDEX_URL: https://mirrors.tencent.com/pypi/simple
   caddy:
     volumes:
       - /opt/mamatch/Beijing.Caddyfile:/etc/caddy/Caddyfile:ro
