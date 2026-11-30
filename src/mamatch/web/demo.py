@@ -52,7 +52,7 @@ class DemoAccess:
 
     OPEN_PATHS = {"/demo-access", "/health/live", "/health/ready"}
     # Pages that lead to an account always need the passcode, even to view.
-    GATED_PREFIXES = ("/login", "/register", "/invite", "/internal")
+    GATED_PREFIXES = ("/login", "/register", "/invite", "/internal", "/demo-role")
     # Public text forms anyone may send without an account (no uploads).
     OPEN_POSTS = re.compile(r"^/(sell|opportunities/\d+/(inquiry|report))/?$")
 

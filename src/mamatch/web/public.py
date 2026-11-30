@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import mfa, auth, authority, listing, offers, teaser
+from .. import mfa, auth, authority, config, listing, offers, teaser
 from ..buyers import new_token
 from ..models import Buyer, Target, User
 from ..taxonomy import BUYER_KINDS, DEAL_TYPES, REGIONS, SALE_REASONS, SECTORS
@@ -175,9 +175,41 @@ def seller_intake(s: Session = Depends(get_session), company: str = Form(""), na
     return back("/sell", "已收到，顾问会在一个工作日内与您联系。保密处理。Received. An adviser will call you within one business day, in confidence.")
 
 
+# One-click demo roles (demo mode only). Emails must match seed.DEMO_USERS.
+DEMO_ROLES = [
+    dict(email="dm@demo.mamatch.test", title=("交易经理", "Deal manager"),
+         blurb=("审核卖方项目和买方，撰写简介，安排对接，推进交易。",
+                "Review sellers and buyers, prepare profiles, arrange introductions and move deals forward.")),
+    dict(email="seller.jade@demo.mamatch.test", title=("卖方企业主", "Seller"),
+         blurb=("以汽车零部件企业 Project Jade 企业主的身份，查看出售进展、审阅简介，决定发给哪些买家。",
+                "Follow the sale of Project Jade, an auto-parts business: review its profile and approve each buyer.")),
+    dict(email="buyer.huadong@demo.mamatch.test", title=("买方", "Buyer"),
+         blurb=("以已审核收购方的身份，浏览匿名项目、申请对接、提出意向。",
+                "As a verified acquirer, browse anonymous listings, request introductions and make offers.")),
+    dict(email="adviser@demo.mamatch.test", title=("顾问", "Adviser"),
+         blurb=("以企业主会计师的身份，协助客户比较报价、跟进交易。",
+                "As an owner's accountant, help a client compare offers and follow the deal.")),
+]
+
+
 @router.get("/login", response_class=HTMLResponse)
-def login_page(request: Request, next: str = "", user: User | None = Depends(current_user)):
+def login_page(request: Request, next: str = "", email: str = "", user: User | None = Depends(current_user)):
+    if config.DEMO_MODE and not email:
+        return render(request, "demo_roles.html", user, portal="public", roles=DEMO_ROLES)
     return render(request, "login.html", user, portal="public", next=next)
+
+
+@router.post("/demo-role")
+def demo_role(request: Request, s: Session = Depends(get_session), email: str = Form("")):
+    """Sign in as a fictional demo account with one click. Only in demo mode, behind the access code."""
+    if not config.DEMO_MODE or email not in {r["email"] for r in DEMO_ROLES}:
+        not_found()
+    user = s.scalar(select(User).where(User.email == email))
+    if user is None or not user.is_demo or not user.active:
+        not_found()
+    auth.end_session(s, request.cookies.get(COOKIE))
+    auth.log(s, user, "demo_role_signin")
+    return _signin_response(request, s, user, _home_for(user))
 
 
 def _safe_next(nxt: str, user: User) -> str:
