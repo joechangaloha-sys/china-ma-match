@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ T('选择体验角色', 'Choose a role to try') }}{% endblock %}
+{% block description %}{{ T('选择一个示例角色，体验 Easy Deal 的完整流程。', 'Choose a sample role to try the whole Easy Deal flow.') }}{% endblock %}
+{% block body %}
+<section class="panel narrow">
+  <h1>{{ T('选择体验角色', 'Choose a role to try') }}</h1>
+  <p>{{ T('点一下即可进入，无需邮箱或密码。所有企业、买方和交易都是虚构示例；随时可以点页面上方的“切换角色”，从另一方的角度再看一遍。', 'One click signs you in; no email or password needed. Every company, buyer and deal is fictional. Use “Switch role” at the top of any page to see the same flow from the other side.') }}</p>
+  <div class="grid role-choices">
+  {% for role in roles %}
+    <form method="post" action="{{ P }}/demo-role" class="card">
+      <input type="hidden" name="email" value="{{ role.email }}">
+      <h2>{{ T(role.title[0], role.title[1]) }}</h2>
+      <p class="small">{{ T(role.blurb[0], role.blurb[1]) }}</p>
+      <button>{{ T('以此身份进入', 'Try this role') }} →</button>
+    </form>
+  {% endfor %}
+  </div>
+  <p class="small muted"><a href="{{ P }}/login?email=1">{{ T('用邮箱和密码登录', 'Sign in with email and password') }}</a></p>
+</section>
+{% endblock %}

@@ -52,6 +52,7 @@
     <nav class="langs langs-phone" aria-label="{{ T('语言', 'Language') }}" data-language-switch>{% for code, label in [('zh', T('中文', 'Chinese')), ('en', T('英文', 'English'))] %}<a href="/{{ code }}{{ edition_path }}" lang="{{ code }}" hreflang="{{ code }}" {{ 'aria-current="true"'|safe if lang == code }} class="{{ 'on' if lang == code }}">{{ label }}</a>{% endfor %}</nav>
     {% if user %}<span class="small muted">{% if not omit_profile_name and portal != 'internal' %}{{ user.name or user.email }} · {% endif %}{{ L(ROLES[user.role]) }}</span>
       {% if portal not in ('seller', 'buyer', 'adviser', 'internal') %}<a class="small" href="{{ P ~ {'seller': '/seller', 'buyer': '/buyer', 'adviser': '/adviser', 'deal_manager': I}[user.role] }}">{{ T('我的页面', 'My page') }}</a>{% endif %}
+      {% if cfg.DEMO_MODE and user.is_demo %}<a class="small" href="{{ P }}/login">{{ T('切换角色', 'Switch role') }}</a>{% endif %}
       <form method="post" action="{{ P }}/logout" class="inline"><button class="ghost small">{{ T('退出', 'Sign out') }}</button></form>
     {% else %}<a href="{{ P }}/login">{{ T('登录', 'Sign in') }}</a>{% endif %}
   </span>

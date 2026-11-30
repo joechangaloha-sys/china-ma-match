@@ -373,3 +373,44 @@ def test_public_marketing_crawl_files(demo_app, monkeypatch):
         page = client.get(path)
         assert page.status_code == 200 and "x-robots-tag" not in page.headers
     assert client.get("/zh/login").status_code == 303  # account pages stay behind the passcode
+
+
+@pytest.mark.parametrize("email,home", [
+    ("dm@demo.mamatch.test", "/internal"),
+    ("seller.jade@demo.mamatch.test", "/seller"),
+    ("buyer.huadong@demo.mamatch.test", "/buyer"),
+    ("adviser@demo.mamatch.test", "/adviser"),
+])
+def test_access_code_then_one_click_role(demo_app, email, home):
+    c = TestClient(demo_app, follow_redirects=False)
+    # Without the access code, neither the chooser nor the one-click sign-in is reachable.
+    assert "/demo-access" in c.get("/en/login").headers["location"]
+    blocked = c.post("/en/demo-role", data={"email": email})
+    assert blocked.status_code == 303 and "/demo-access" in blocked.headers["location"]
+    entered = c.post("/en/demo-access", data={"access_key": PASSCODE, "next": "/login"})
+    assert entered.status_code == 303
+    chooser = c.get("/en/login")
+    assert chooser.status_code == 200 and "Choose a role to try" in chooser.text
+    assert 'type="password"' not in chooser.text and 'href="/en/login?email=1"' in chooser.text
+    signed_in = c.post("/en/demo-role", data={"email": email})
+    assert signed_in.status_code == 303 and signed_in.headers["location"].endswith(home)
+    page = c.get(signed_in.headers["location"], follow_redirects=True)
+    assert page.status_code == 200 and "Switch role" in page.text
+    # Switching: back to the chooser and in as someone else.
+    other = "dm@demo.mamatch.test" if email != "dm@demo.mamatch.test" else "seller.jade@demo.mamatch.test"
+    import re
+    chooser = c.get("/en/login").text  # signed in: the form carries a CSRF token, as in a browser
+    token = re.search(r'name="csrf_token" value="([a-f0-9]+)"', chooser).group(1)
+    switched = c.post("/en/demo-role", data={"email": other, "csrf_token": token})
+    assert switched.status_code == 303 and "/demo-access" not in switched.headers["location"]
+
+
+def test_demo_role_only_for_listed_demo_accounts(demo_app, monkeypatch):
+    c = TestClient(demo_app, follow_redirects=False)
+    c.post("/en/demo-access", data={"access_key": PASSCODE})
+    for email in ("buyer.pending@demo.mamatch.test", "someone@example.com", ""):
+        assert c.post("/en/demo-role", data={"email": email}).status_code == 404
+    email_form = c.get("/en/login?email=1")
+    assert email_form.status_code == 200 and 'type="password"' in email_form.text
+    monkeypatch.setattr(config, "DEMO_MODE", False)
+    assert c.post("/en/demo-role", data={"email": "dm@demo.mamatch.test"}).status_code == 404
