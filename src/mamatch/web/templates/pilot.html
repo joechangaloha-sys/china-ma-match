@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   {% set intro_title = T('从门店转让到中型企业并购', 'From a single shop to a mid-sized company') %}
-  {% set page_title = T('体验匿名企业简介', 'Try an anonymous business profile') if preview else intro_title %}
+  {% set page_title = intro_title %}
   {% set description = T('Easy Deal 帮企业主找合适的买家，也帮有收购打算的企业找项目。一家门店、一座工厂，或是一家在几个省都有业务的公司，都可以来谈。', 'Easy Deal helps business owners find the right buyer and buyers find businesses worth getting to know. That might be a single shop, a factory or a company with operations across several provinces.') %}
   <title>{{ page_title }} · Easy Deal</title>
   <meta name="description" content="{{ description }}">
@@ -17,32 +17,15 @@
   <link rel="canonical" href="{{ base_url }}{{ P }}/introduction">
   {% for edition in ['zh','en'] %}<link rel="alternate" hreflang="{{ edition }}" href="{{ base_url }}/{{ edition }}/introduction">{% endfor %}
   <link rel="stylesheet" href="/static/palette.css">
-  <link rel="stylesheet" href="/static/pilot.css?v=preview">
+  <link rel="stylesheet" href="/static/pilot.css?v=site">
 </head>
 <body>
 <header><div class="wrap mast">
-  <a class="brand" href="{{ P }}/introduction">Easy Deal</a>
+  <a class="brand" href="{{ P }}/">Easy Deal</a>
+  <nav class="site-links" aria-label="{{ T('网站', 'Site') }}"><a href="{{ P }}/opportunities">{{ T('在售企业', 'Businesses for sale') }}</a><a href="{{ P }}/sell">{{ T('出售企业', 'Sell') }}</a><a href="{{ P }}/buy">{{ T('收购企业', 'Buy') }}</a><a href="{{ P }}/fees">{{ T('费用', 'Fees') }}</a></nav>
   <nav aria-label="{{ T('语言', 'Language') }}"><a href="/zh/introduction" lang="zh-CN" {% if lang == 'zh' %}aria-current="page"{% endif %}>中文</a> · <a href="/en/introduction" lang="en" {% if lang == 'en' %}aria-current="page"{% endif %}>English</a></nav>
 </div></header>
 <main class="wrap">
-{% if preview %}
-  <h1>{{ page_title }}</h1>
-  <p class="lead">{{ T('假设您经营一家工业设备维修企业。选一选交接时最看重的事，看看匿名简介怎么写。', 'Imagine you own an industrial equipment maintenance business. Choose what matters most in a handover and see how it reads in an anonymous profile.') }}</p>
-  <p>{{ T('以下均为虚构示例。您的选择只在当前页面显示。', 'This example is fictional. Your choices stay on this page.') }}</p>
-  <label for="priority">{{ T('您最看重什么？', 'What matters most to you?') }}</label>
-  <select id="priority">
-    <option value="{{ T('希望接手方保留现有维修团队，由熟悉设备的员工继续服务客户。', 'I would like the new owner to retain our maintenance team so customers can keep working with people who know their equipment.') }}">{{ T('保留现有团队', 'Keep the current team') }}</option>
-    <option value="{{ T('希望分阶段交接，愿意留任一年，陪新负责人走访老客户。', 'I would like to hand over gradually and stay for a year to introduce the new owner to long-standing customers.') }}">{{ T('分阶段交接', 'Hand over gradually') }}</option>
-    <option value="{{ T('希望接手方有行业经验，能够继续履行现有客户的维修合同。', 'I would like a buyer with industry experience who can continue servicing our existing maintenance contracts.') }}">{{ T('延续客户服务', 'Maintain customer service') }}</option>
-  </select>
-  <section class="callout"><h2>{{ T('匿名简介草稿', 'Draft anonymous profile') }}</h2>
-    <p>{{ T('华东地区一家工业设备维修企业，主要服务当地制造业客户，团队约二十人。企业主正在考虑逐步退休。', 'An industrial maintenance business in eastern China serves local manufacturers with a team of about twenty. The owner is considering a gradual retirement.') }}</p>
-    <p id="selection" aria-live="polite">{{ T('希望接手方保留现有维修团队，由熟悉设备的员工继续服务客户。', 'I would like the new owner to retain our maintenance team so customers can keep working with people who know their equipment.') }}</p>
-  </section>
-  <p>{{ T('实际委托中，我们会请您先核对简介，再逐一确认可以发给哪些买家。', 'In an actual engagement, you review the profile and approve each prospective recipient before we share it.') }}</p>
-  <p><a href="{{ P }}/introduction">{{ T('返回介绍页', 'Back to the introduction') }}</a></p>
-  <script src="/static/pilot.js" defer></script>
-{% else %}
   <h1>{{ intro_title }}</h1>
   <p class="lead">{{ T('Easy Deal 帮企业主找合适的买家，也帮有收购打算的企业找项目。一家门店、一座工厂，或是一家在几个省都有业务的公司，都可以来谈。', 'Easy Deal helps business owners find the right buyer and buyers find businesses worth getting to know. That might be a single shop, a factory or a company with operations across several provinces.') }}</p>
   <figure class="welcome-brochure">
@@ -60,8 +43,7 @@
   <p>{{ T('第一次不用报公司名，也不用发报表。您可以直接回复转发这页的朋友，请他帮忙介绍。如果您是顾问，先把这页发给客户就好，等他愿意，再约个时间一起聊。', 'For the first conversation, you can keep the company name private and leave the financial statements for later. Reply to the friend who sent you this page and ask for an introduction. If you are an adviser, feel free to forward this page to your client and arrange a conversation together when they are ready.') }}</p>
   </section>
   <div class="signature">{{ T('Easy Deal 合伙人', 'Easy Deal partners') }}</div>
-  <p class="preview-link"><a href="{{ P }}/preview">{{ T('用虚构企业体验匿名简介', 'Try an anonymous profile with a fictional business') }} →</a></p>
-{% endif %}
+  <p class="enter-site"><a class="button" href="{{ P }}/">{{ T('进入 Easy Deal 网站', 'Go to the Easy Deal website') }} →</a></p>
 </main>
 <footer><div class="wrap">Easy Deal {% if cfg.PUBLIC_BASE_URL.rstrip('/') in ('https://easydeal.com.cn', 'https://www.easydeal.com.cn') %} · <a lang="zh-CN" href="https://beian.miit.gov.cn/">京ICP备2024097692号-2</a>{% endif %}</div></footer>
 </body>
