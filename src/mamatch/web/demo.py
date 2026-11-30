@@ -1,11 +1,16 @@
 """Passcode gate and health checks for an isolated fictional-data demo.
 
-Disabled by default. The passcode protects demonstration access only; the normal role, object
-and workflow permissions still apply after it. No real data should be used in demo mode.
+Disabled by default. Public pages (listings, sell page, fees, teaser and document demos) and the public
+sell, enquiry and report forms open without the passcode. The introduction and services pages are also
+open to search engines; without the passcode, / goes to the introduction page. Signing in, registering,
+invitations, /internal and every other form still need it, because the shared demo sign-ins use a
+password that is in the public repository. The normal role, object and workflow permissions still apply after it. No real data should
+be used in demo mode.
 """
 
 import hashlib
 import hmac
+import re
 import time
 from urllib.parse import quote
 from xml.etree import ElementTree
@@ -51,6 +56,20 @@ class DemoAccess:
     """Require a short-lived signed demo cookie; LanguageEditions runs outside this middleware."""
 
     OPEN_PATHS = {"/demo-access", "/health/live", "/health/ready"}
+    # Pages that lead to an account always need the passcode, even to view.
+    GATED_PREFIXES = ("/login", "/register", "/invite", "/internal")
+    # Public text forms anyone may send without an account (no uploads).
+    OPEN_POSTS = re.compile(r"^/(sell|opportunities/\d+/(inquiry|report))/?$")
+
+    @classmethod
+    def is_open(cls, method: str, path: str) -> bool:
+        if path in cls.OPEN_PATHS or path.startswith("/static/"):
+            return True
+        if any(path == p or path.startswith(p + "/") for p in cls.GATED_PREFIXES):
+            return False
+        if method in ("GET", "HEAD"):
+            return True
+        return method == "POST" and bool(cls.OPEN_POSTS.match(path))
 
     def __init__(self, app):
         self.app = app
@@ -80,7 +99,7 @@ class DemoAccess:
                                         headers={"Cache-Control": "no-store", "Vary": "Cookie, Accept-Language"})
             await response(scope, receive, send)
             return
-        if path in self.OPEN_PATHS or path.startswith("/static/") or valid_cookie(request.cookies.get(COOKIE)):
+        if self.is_open(scope["method"], path) or valid_cookie(request.cookies.get(COOKIE)):
             await self.app(scope, receive, send_noindex)
             return
         query = scope.get("query_string", b"").decode()
@@ -160,7 +179,9 @@ def demo_access_page(request: Request, next: str = ""):
 
 @router.post("/demo-access")
 def demo_access_submit(request: Request, access_key: str = Form(""), next: str = Form("")):
-    if not config.DEMO_ACCESS_KEY or not hmac.compare_digest(access_key, config.DEMO_ACCESS_KEY):
+    # Passcodes are often pasted from a note or DEMO_LOGIN.txt; ignore stray spaces and line breaks around them.
+    expected = (config.DEMO_ACCESS_KEY or "").strip()
+    if not expected or not hmac.compare_digest(access_key.strip().encode(), expected.encode()):
         response = render(request, "demo_access.html", None, portal="public", next=safe_next(next),
                           msg="访问密码不正确 Incorrect demo passcode.")
         response.headers["Cache-Control"] = "no-store"

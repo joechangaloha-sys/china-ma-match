@@ -40,9 +40,9 @@ def test_health_and_static_are_available_but_noindexed(demo_app):
 
 def test_demo_gate_wrong_and_correct_passcode(demo_app):
     c = TestClient(demo_app, follow_redirects=False)
-    gated = c.get("/opportunities?sector=machinery")
+    gated = c.get("/login?next=/dashboard")
     assert gated.status_code == 303
-    assert gated.headers["location"] == "/demo-access?next=%2Fopportunities%3Fsector%3Dmachinery"
+    assert gated.headers["location"] == "/demo-access?next=%2Flogin%3Fnext%3D%2Fdashboard"
     wrong = c.post("/demo-access", data={"access_key": "wrong", "next": "/opportunities"})
     assert wrong.status_code == 200 and "Incorrect demo passcode" in wrong.text
     assert "mm_demo_access" not in wrong.cookies
@@ -55,9 +55,49 @@ def test_demo_gate_wrong_and_correct_passcode(demo_app):
     assert page.headers["x-robots-tag"] == "noindex, nofollow, noarchive"
 
 
+@pytest.mark.parametrize("typed", [f" {PASSCODE}", f"{PASSCODE} ", f"{PASSCODE}\n", f"\t{PASSCODE}\r\n"])
+def test_demo_gate_ignores_surrounding_whitespace(demo_app, typed):
+    c = TestClient(demo_app, follow_redirects=False)
+    entered = c.post("/demo-access", data={"access_key": typed, "next": "/opportunities"})
+    assert entered.status_code == 303 and entered.headers["location"] == "/opportunities"
+    assert c.get("/opportunities").status_code == 200
+
+
+def test_demo_gate_still_rejects_inner_or_partial_passcode(demo_app):
+    c = TestClient(demo_app, follow_redirects=False)
+    for typed in ["demo-test passcode", PASSCODE[:-1], "   "]:
+        wrong = c.post("/demo-access", data={"access_key": typed})
+        assert wrong.status_code == 200 and "Incorrect demo passcode" in wrong.text
+
+
+def test_public_pages_and_forms_open_without_passcode(demo_app):
+    c = TestClient(demo_app, follow_redirects=False)
+    for path in ["/", "/opportunities", "/opportunities?sector=machinery", "/sell", "/fees", "/zh/opportunities"]:
+        page = c.get(path)
+        assert page.status_code in (200, 302), path
+        assert "demo-access" not in page.headers.get("location", ""), path
+        if path != "/":  # / redirects to the indexable introduction page
+            assert page.headers["x-robots-tag"] == "noindex, nofollow, noarchive"
+    sent = c.post("/sell", data={"company": "示例公司", "name": "Test", "phone": "13800000000"})
+    assert not sent.headers.get("location", "").startswith("/demo-access")
+    assert "mm_demo_access" not in c.cookies
+
+
+@pytest.mark.parametrize("method,path", [
+    ("GET", "/login"), ("POST", "/login"), ("GET", "/register"), ("POST", "/register"),
+    ("GET", "/register/adviser"), ("GET", "/invite/abc"), ("POST", "/invite/abc"),
+    ("POST", "/targets/1/documents"), ("POST", "/buyer/thesis"), ("POST", "/logout"),
+    ("POST", "/opportunities/1/request"), ("GET", "/zh/login"),
+])
+def test_account_routes_and_other_forms_still_need_passcode(demo_app, method, path):
+    c = TestClient(demo_app, follow_redirects=False)
+    r = c.request(method, path, data={"email": "dm@demo.mamatch.test", "password": "x"})
+    assert r.status_code == 303 and "/demo-access?next=" in r.headers["location"]
+
+
 def test_demo_gate_preserves_language_and_blocks_open_redirect(demo_app):
     c = TestClient(demo_app, follow_redirects=False)
-    gated = c.get("/zh/opportunities")
+    gated = c.get("/zh/login")
     assert gated.headers["location"].startswith("/zh/demo-access?next=")
     entered = c.post("/zh/demo-access", data={"access_key": PASSCODE, "next": "//evil.example"})
     assert entered.status_code == 303 and entered.headers["location"] == "/zh/"
@@ -88,13 +128,12 @@ def test_demo_mode_requires_a_real_passcode(monkeypatch):
         config.validate_runtime()
 
 
-def test_standalone_kimi_teaser_and_assets_share_the_demo_gate(demo_app, monkeypatch):
+def test_standalone_kimi_teaser_and_assets_are_public_in_demo_mode(demo_app, monkeypatch):
     c = TestClient(demo_app, follow_redirects=False)
     protected = ['/teaser-demo/', '/teaser-demo/assets/app.js', '/teaser-demo/assets/styles.css',
                  '/teaser-demo/assets/favicon.svg', '/teaser-demo/data/teaser.json']
     for path in protected:
-        assert c.get(path).status_code == 303
-    c.post('/demo-access', data={'access_key': PASSCODE})
+        assert c.get(path).status_code == 200, path
     page = c.get('/teaser-demo/')
     assert page.status_code == 200
     assert 'Project Willow' in page.text
@@ -108,6 +147,7 @@ def test_standalone_kimi_teaser_and_assets_share_the_demo_gate(demo_app, monkeyp
     assert c.get('/teaser-demo/data/teaser.json').json()['project_code'] == 'Project Willow'
     assert c.get('/teaser-demo/unknown.txt').status_code == 404
     assert c.get('/teaser-demo/assets/%2e%2e/%2e%2e/config.py').status_code == 404
+    c.post('/demo-access', data={'access_key': PASSCODE})  # without it, / goes to the introduction page
     for lang in ('zh', 'en'):
         home = c.get(f'/{lang}/').text
         assert home.count(f'href="/{lang}/teaser-demo/"') >= 2  # menu and prominent homepage action
@@ -118,7 +158,7 @@ def test_standalone_kimi_teaser_and_assets_share_the_demo_gate(demo_app, monkeyp
     assert 'href="/en/teaser-demo/"' not in c.get('/en/').text
 
 
-def test_document_demos_are_gated_bilingual_and_do_not_create_deals(demo_app, monkeypatch):
+def test_document_demos_are_public_bilingual_and_do_not_create_deals(demo_app, monkeypatch):
     from mamatch.db import get_engine
     from sqlalchemy import text
     def counts():
@@ -127,8 +167,8 @@ def test_document_demos_are_gated_bilingual_and_do_not_create_deals(demo_app, mo
                     for table in ('targets', 'matches', 'deal_handoffs', 'handoff_events')]
     before = counts()
     c = TestClient(demo_app, follow_redirects=False)
-    assert c.get('/en/document-demos/info-memo').status_code == 303
-    c.post('/demo-access', data={'access_key': PASSCODE})
+    assert c.get('/en/document-demos/info-memo').status_code == 200
+    c.post('/demo-access', data={'access_key': PASSCODE})  # past the gate, so POSTs reach the route
     for lang in ('en', 'zh'):
         hub = c.get(f'/{lang}/document-demos')
         assert hub.status_code == 200
@@ -287,8 +327,8 @@ def test_scanner_setup_enables_only_needed_version_command():
 
 
 @pytest.mark.parametrize("lang,headline,draft", [
-    ("zh", "公司以后交给谁", "匿名简介草稿"),
-    ("en", "Who will take over", "Draft anonymous profile"),
+    ("zh", "从门店转让到中型企业并购", "匿名简介草稿"),
+    ("en", "From a single shop to a mid-sized company", "Draft anonymous profile"),
 ])
 def test_owner_introduction_and_invitation_are_isolated(demo_app, lang, headline, draft):
     from mamatch.web.demo import visitor_code
@@ -307,7 +347,7 @@ def test_owner_introduction_and_invitation_are_isolated(demo_app, lang, headline
     assert preview.headers["cache-control"] == "no-store"
     assert "noindex" in preview.headers["x-robots-tag"]
     assert not c.cookies
-    for path in ("/internal", "/internal/visitor-invitation", "/sell", "/login"):
+    for path in ("/internal", "/internal/visitor-invitation", "/login"):
         assert "/demo-access" in c.get(f"/{lang}{path}").url.path
     c.post(f"/{lang}/demo-access", data={"access_key": code})
     assert not c.cookies
