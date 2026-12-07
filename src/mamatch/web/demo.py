@@ -98,7 +98,8 @@ def _marketing_urls():
 def robots():
     if not config.DEMO_MODE:
         raise HTTPException(404)
-    lines = ["User-agent: *", "Disallow: /"]
+    # Allow the bare homepage: without a code it only redirects to /<lang>/introduction.
+    lines = ["User-agent: *", "Disallow: /", "Allow: /$"]
     lines.extend(f"Allow: /{lang}{path}$" for lang in ("zh", "en") for path in MARKETING_PATHS)
     base = (config.PUBLIC_BASE_URL or "https://easydeal.com.cn").rstrip("/")
     lines.extend(["Allow: /static/", "Allow: /sitemap.xml$", f"Sitemap: {base}/sitemap.xml"])

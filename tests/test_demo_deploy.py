@@ -375,7 +375,9 @@ def test_public_marketing_crawl_files(demo_app, monkeypatch):
     assert "application/xml" in sitemap.headers["content-type"]
     assert "Sitemap: https://easydeal.com.cn/sitemap.xml" in robots.text
     assert "Disallow: /" in robots.text
-    expected = {f"https://easydeal.com.cn/{lang}/{page}"
+    assert "Allow: /$" in robots.text
+    assert client.get("/").status_code == 302
+    expected ={f"https://easydeal.com.cn/{lang}/{page}"
                 for lang in ("zh", "en") for page in ("introduction", "services")}
     locations = ElementTree.fromstring(sitemap.content).findall(".//{*}loc")
     assert {loc.text for loc in locations} == expected
