@@ -1,0 +1,101 @@
+"""Evidence-led reconciliation for the Intelligent Teaser Construction Studio.
+
+This module never invents or silently promotes a number. Proposed values remain
+proposed until an analyst confirms them through the existing review control.
+"""
+from collections import defaultdict
+
+from . import datacheck, documents, teaser
+
+
+CORE_FIELDS = ("revenue", "accounting_profit", "net_profit", "taxable_income", "income_tax")
+
+
+def analyse(target) -> dict:
+    grouped = defaultdict(list)
+    for field in target.fields:
+        if field.status != "rejected":
+            grouped[(field.period, field.field)].append(field)
+
+    reconciled, inconsistencies = [], []
+    for (period, name), rows in sorted(grouped.items()):
+        rows.sort(key=lambda row: (row.status == "confirmed", row.confidence, row.id), reverse=True)
+        chosen = rows[0]
+        values = [float(row.value) for row in rows]
+        spread = max(values) - min(values)
+        tolerance = max(max(abs(v) for v in values) * 0.01, 0.01)
+        conflict = len(rows) > 1 and spread > tolerance
+        item = {
+            "period": period, "field": name, "label": datacheck.FIN_FIELDS.get(name, name),
+            "value": chosen.value, "status": chosen.status, "conflict": conflict,
+            "sources": [{"document": row.document.filename, "document_id": row.document_id,
+                         "page": row.page, "quote": row.quote, "confidence": row.confidence,
+                         "value": row.value, "status": row.status} for row in rows],
+        }
+        reconciled.append(item)
+        if conflict:
+            inconsistencies.append({
+                "code": "source_conflict", "severity": "high", "period": period, "field": name,
+                "message_zh": f"{period}年{datacheck.FIN_FIELDS.get(name, name).split()[0]}在不同资料中不一致。",
+                "message_en": f"{period} {datacheck.FIN_FIELDS.get(name, name).split(' ', 1)[-1]} differs across source documents.",
+                "question_zh": "请确认应采用的数值，并说明差异是否源于审计调整、申报口径或版本更新。",
+                "question_en": "Which figure should be used, and is the difference due to audit adjustments, tax basis, or a later version?",
+            })
+
+    years = datacheck.years()
+    available = {(row["period"], row["field"]) for row in reconciled}
+    missing = [{"period": year, "field": name, "label": datacheck.FIN_FIELDS[name]}
+               for year in years for name in CORE_FIELDS if (year, name) not in available]
+
+    questions = []
+    if missing:
+        zh = "、".join(f"{row['period']}年{row['label'].split()[0]}" for row in missing)
+        en = ", ".join(f"{row['period']} {row['label'].split(' ', 1)[-1]}" for row in missing)
+        questions.append({"code": "missing_financials", "severity": "high",
+                          "zh": f"请补充以下资料或说明不适用原因：{zh}。",
+                          "en": f"Please provide the following items or explain why they do not apply: {en}."})
+    for item in inconsistencies:
+        questions.append({"code": item["code"], "severity": item["severity"],
+                          "zh": item["question_zh"], "en": item["question_en"]})
+
+    # Flag reconciliation questions from extracted evidence immediately.  The
+    # values still remain proposed and cannot feed a teaser until confirmed.
+    observed = {(row["period"], row["field"]): float(row["value"]) for row in reconciled}
+    for year in years:
+        accounting = observed.get((year, "accounting_profit"))
+        taxable = observed.get((year, "taxable_income"))
+        if accounting is not None and taxable is not None and abs(taxable - accounting) > max(abs(accounting) * .2, .5):
+            questions.append({"code": "tax_reconciliation", "severity": "medium",
+                              "zh": f"请提供{year}年度会计利润至应纳税所得额的纳税调整明细及附表。",
+                              "en": f"Please provide the {year} reconciliation from accounting profit to taxable income and its supporting schedules."})
+
+    return {"reconciled": reconciled, "missing": missing, "inconsistencies": inconsistencies,
+            "questions": questions, "documents": len(target.documents),
+            "proposed": sum(f.status == "proposed" for f in target.fields),
+            "confirmed": sum(f.status == "confirmed" for f in target.fields)}
+
+
+def extract_all(session, target, user, use_llm=False) -> int:
+    """Extract every clean document; quarantined files remain untouched."""
+    count = 0
+    for doc in target.documents:
+        if doc.text and doc.security_status == "clean":
+            count += len(documents.extract(session, doc, user, use_llm=use_llm))
+    return count
+
+
+def sync_confirmed_summary(target) -> None:
+    """Feed only analyst-confirmed latest-year values into the teaser engine."""
+    years = sorted((target.financials or {}).keys())
+    if not years:
+        raise ValueError("No analyst-confirmed financial information is available.")
+    latest = (target.financials or {}).get(years[-1], {})
+    if latest.get("revenue") is None or latest.get("net_profit") is None:
+        raise ValueError("Confirm latest-year revenue and net profit before drafting a teaser.")
+    target.revenue = float(latest["revenue"])
+    target.net_profit = float(latest["net_profit"])
+
+
+def draft(session, target, language):
+    sync_confirmed_summary(target)
+    return teaser.draft(session, target, language)

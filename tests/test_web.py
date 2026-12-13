@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from mamatch import config, datacheck, db
-from mamatch.models import AuditEvent, Buyer, Document, Match, Target
+from mamatch.models import AuditEvent, Buyer, Document, Match, Target, Teaser
 from mamatch.seed import DEMO_PASSWORD, seed
 
 I = "/internal"
@@ -206,6 +206,23 @@ def test_upload_rejects_unsupported_files(app, db_url):
     r = client(app, SELLER).post(f"/seller/{jade.id}/documents", data={"kind": "other"},
                                  files={"file": ("run.exe", b"MZ", "application/octet-stream")})
     assert "仅支持" in r.text
+
+
+def test_batch_upload_studio_and_pdf_export(app, db_url):
+    jade = _get(db_url, Target, code_name="Project Jade")
+    dm = client(app, DM)
+    r = dm.post(f"{I}/targets/{jade.id}/documents/batch", data={"kind": "tax"}, files=[
+        ("files", ("a100000-2024.txt", "2024年度\n单位：万元\n营业收入 11800\n利润总额 1400\n净利润 1020\n应纳税所得额 1500\n".encode(), "text/plain")),
+        ("files", ("a100000-2025.txt", "2025年度\n单位：万元\n营业收入 12600\n利润总额 1700\n净利润 1280\n应纳税所得额 1800\n".encode(), "text/plain")),
+    ])
+    assert "2 files quarantined" in r.text
+    studio = dm.get(f"{I}/targets/{jade.id}/teaser-studio")
+    assert studio.status_code == 200 and "智能项目简介构建工作台" in studio.text
+    assert "不会自动发布" in studio.text
+    artifact = _get(db_url, Teaser, target_id=jade.id)
+    exported = dm.get(f"{I}/teasers/{artifact.id}/pdf")
+    assert exported.status_code == 200 and exported.headers["content-type"] == "application/pdf"
+    assert exported.content.startswith(b"%PDF-")
 
 
 def test_seller_saves_questionnaire(app, db_url):

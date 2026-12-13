@@ -103,6 +103,12 @@
     <select name="kind" aria-label="{{ T('资料类型','Document type') }}">{% for k, label in CHECKLIST.items() %}<option value="{{ k }}">{{ L(label) }}</option>{% endfor %}</select>
     <input type="file" name="file" required aria-label="{{ T('文件','File') }}"><button class="ghost">{{ T("上传","Upload") }}</button>
   </form>
+  <form class="inline" method="post" action="{{ P }}{{ I }}/targets/{{ t.id }}/documents/batch" enctype="multipart/form-data">
+    <select name="kind" aria-label="{{ T('批量资料类型','Batch document type') }}">{% for k, label in CHECKLIST.items() %}<option value="{{ k }}">{{ L(label) }}</option>{% endfor %}</select>
+    <input type="file" name="files" multiple required accept=".pdf,.xlsx,.docx,.csv,.txt,.jpg,.jpeg,.png" aria-label="{{ T('选择多个文件','Choose multiple files') }}">
+    <button class="ghost">{{ T('批量上传','Batch upload') }}</button>
+  </form>
+  <p><a class="button" href="{{ P }}{{ I }}/targets/{{ t.id }}/teaser-studio">{{ T('打开智能项目简介构建工作台','Open Intelligent Teaser Construction Studio') }} →</a></p>
   {% if t.documents %}
   <div class="tbl" tabindex="0" role="region" aria-label="{{ T('可横向滚动的表格', 'Horizontally scrollable table') }}"><table class="small">
     <tr><th>{{ T("文件","File") }}</th><th>{{ T("类型","Type") }}</th><th>{{ T("上传","Uploaded") }}</th><th>{{ T("文字","Text") }}</th><th></th></tr>

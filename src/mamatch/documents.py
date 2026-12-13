@@ -11,8 +11,10 @@ import re
 import subprocess
 import sys
 import uuid
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 from sqlalchemy.orm import Session
 
@@ -40,6 +42,11 @@ ALLOWED = {".pdf": "application/pdf", ".csv": "text/csv", ".txt": "text/plain", 
 MAX_BYTES = 20 * 1024 * 1024
 
 LABELS = {
+    # Keep the tax concepts before their shorter overlapping labels.  A100000
+    # reports all three and they must never be collapsed into "net profit".
+    "taxable_income": ["应纳税所得额", "纳税调整后所得", "taxable income"],
+    "income_tax": ["实际应纳所得税额", "应纳所得税额", "corporate income tax"],
+    "accounting_profit": ["利润总额", "会计利润", "accounting profit", "profit before tax"],
     "revenue": ["营业总收入", "营业收入", "主营业务收入", "revenue"],
     "gross_profit": ["毛利", "gross profit"],
     "net_profit": ["净利润", "net profit", "net income"],
@@ -107,7 +114,7 @@ def read_text(path: Path) -> str:
     # Parsers run outside the web process with bounded CPU, address space and output.
     try:
         result = subprocess.run([sys.executable, '-m', 'mamatch.extract_worker', str(path)],
-                                capture_output=True, timeout=15, check=False)
+                                capture_output=True, timeout=60, check=False)
         return result.stdout.decode('utf-8')[:200000] if result.returncode == 0 else ''
     except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
         return ''
@@ -120,7 +127,25 @@ def _read_text_untrusted(path: Path) -> str:
             from pypdf import PdfReader
 
             pages = PdfReader(str(path)).pages
-            return "\n".join(f"[page {i}]\n{(p.extract_text() or '').strip()}" for i, p in enumerate(pages[:100], 1))
+            text_pages = [(p.extract_text() or '').strip() for p in pages[:100]]
+            if any(len(text) >= 20 for text in text_pages):
+                ocr_pages = _ocr_pdf_pages(path, len(text_pages)) if any(len(text) < 20 for text in text_pages) else []
+                blocks = []
+                for i, text in enumerate(text_pages, 1):
+                    if len(text) >= 20:
+                        blocks.append(f"[page {i} confidence=0.98 source=pdf-text]\n{text}")
+                    else:
+                        ocr_text, confidence, engine = ocr_pages[i - 1] if i <= len(ocr_pages) else ("", 0.0, "ocr-unavailable")
+                        blocks.append(f"[page {i} confidence={confidence:.2f} source={engine}]\n{ocr_text}")
+                return "\n".join(blocks)
+            return _ocr_pdf(path, len(text_pages))
+        if ext in (".jpg", ".jpeg", ".png"):
+            text, confidence, engine = _ocr_image(path)
+            return f"[page 1 confidence={confidence:.2f} source={engine}]\n{text}" if text else ""
+        if ext == ".docx":
+            return _read_docx(path)
+        if ext == ".xlsx":
+            return _read_xlsx(path)
         if ext in (".csv", ".txt"):
             raw = path.read_bytes()
             for enc in ("utf-8-sig", "gb18030"):
@@ -131,6 +156,119 @@ def _read_text_untrusted(path: Path) -> str:
     except Exception:  # a malformed upload must not break the request; the analyst reads it by hand
         return ""
     return ""
+
+
+def _read_docx(path: Path) -> str:
+    """Read paragraph/table text from a validated macro-free OOXML package."""
+    with zipfile.ZipFile(path) as archive:
+        root = ET.fromstring(archive.read("word/document.xml"))
+    ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    lines = []
+    for paragraph in root.iter(ns + "p"):
+        text = "".join(node.text or "" for node in paragraph.iter(ns + "t")).strip()
+        if text:
+            lines.append(text)
+    return "[page 1 confidence=0.99 source=docx-text]\n" + "\n".join(lines)
+
+
+def _read_xlsx(path: Path) -> str:
+    """Read displayed cell values without formulas, macros, or external links."""
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    with zipfile.ZipFile(path) as archive:
+        names = set(archive.namelist())
+        shared = []
+        if "xl/sharedStrings.xml" in names:
+            root = ET.fromstring(archive.read("xl/sharedStrings.xml"))
+            shared = ["".join(node.itertext()) for node in root.findall(f"{{{main}}}si")]
+        pages = []
+        sheets = sorted(n for n in names if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n))[:50]
+        for page, name in enumerate(sheets, 1):
+            root = ET.fromstring(archive.read(name))
+            rows = []
+            for row in root.iter(f"{{{main}}}row"):
+                cells = []
+                for cell in row.findall(f"{{{main}}}c"):
+                    value = cell.find(f"{{{main}}}v")
+                    inline = cell.find(f"{{{main}}}is")
+                    raw = value.text if value is not None and value.text is not None else (
+                        "".join(inline.itertext()) if inline is not None else "")
+                    if cell.get("t") == "s" and raw.isdigit() and int(raw) < len(shared):
+                        raw = shared[int(raw)]
+                    cells.append(raw)
+                if any(cells):
+                    rows.append("\t".join(cells))
+            pages.append(f"[page {page} confidence=0.99 source=xlsx-cell]\n" + "\n".join(rows))
+    return "\n".join(pages)
+
+
+def _ocr_image(path: Path) -> tuple[str, float, str]:
+    """Local OCR only: Tesseract when configured, otherwise macOS Vision."""
+    tesseract = next((p for p in ("/opt/homebrew/bin/tesseract", "/usr/local/bin/tesseract", "/usr/bin/tesseract")
+                      if Path(p).is_file()), "")
+    if tesseract:
+        result = subprocess.run([tesseract, str(path), "stdout", "-l", "chi_sim+eng", "--psm", "6", "tsv"],
+                                capture_output=True, timeout=30, check=False)
+        if result.returncode == 0:
+            lines, confidences = {}, []
+            for line in result.stdout.decode("utf-8", "replace").splitlines()[1:]:
+                cols = line.split("\t")
+                if len(cols) == 12 and cols[11].strip():
+                    lines.setdefault(tuple(cols[1:5]), []).append(cols[11].strip())
+                    try:
+                        if float(cols[10]) >= 0:
+                            confidences.append(float(cols[10]) / 100)
+                    except ValueError:
+                        pass
+            if lines:
+                return "\n".join(" ".join(words) for words in lines.values()), sum(confidences) / len(confidences) if confidences else 0.5, "tesseract-local"
+    runner = Path(__file__).resolve().parents[2] / "scripts" / "local_ocr.swift"
+    if sys.platform == "darwin" and runner.is_file():
+        result = subprocess.run(["/usr/bin/swift", str(runner), str(path)], capture_output=True, timeout=45, check=False)
+        if result.returncode == 0:
+            lines = result.stdout.decode("utf-8", "replace").splitlines()
+            if lines:
+                try:
+                    confidence = float(lines[0].removeprefix("CONFIDENCE="))
+                except ValueError:
+                    confidence = 0.5
+                return "\n".join(lines[1:]), confidence, "apple-vision-local"
+    try:
+        import onnxruntime as ort
+        from rapidocr_onnxruntime import RapidOCR
+        ort.disable_telemetry_events()
+        result, _ = RapidOCR()(str(path))
+        if result:
+            lines = [str(row[1]).strip() for row in result if len(row) >= 3 and str(row[1]).strip()]
+            confidences = [float(row[2]) for row in result if len(row) >= 3]
+            if lines:
+                return "\n".join(lines), sum(confidences) / len(confidences), "rapidocr-local"
+    except Exception:
+        pass
+    return "", 0.0, "ocr-unavailable"
+
+
+def _ocr_pdf_pages(path: Path, page_count: int) -> list[tuple[str, float, str]]:
+    """Rasterise PDF pages locally and return OCR text/confidence/engine per page."""
+    import tempfile
+    pages = []
+    with tempfile.TemporaryDirectory(prefix="mamatch-ocr-") as folder:
+        prefix = Path(folder) / "page"
+        try:
+            result = subprocess.run(["pdftoppm", "-png", "-r", "200", "-f", "1", "-l", str(min(page_count, 100)),
+                                     str(path), str(prefix)], capture_output=True, timeout=90, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            return []
+        if result.returncode:
+            return []
+        for image in sorted(Path(folder).glob("page-*.png")):
+            pages.append(_ocr_image(image))
+    return pages
+
+
+def _ocr_pdf(path: Path, page_count: int) -> str:
+    """Rasterise scanned PDF pages locally and OCR each page; no network calls."""
+    return "\n".join(f"[page {page} confidence={confidence:.2f} source={engine}]\n{text}"
+                     for page, (text, confidence, engine) in enumerate(_ocr_pdf_pages(path, page_count), 1))
 
 
 def missing_kinds(target: Target) -> list[str]:
@@ -155,12 +293,15 @@ def extract_rules(doc: Document) -> list[dict]:
     """Label + year-column heuristics for simple statements and CSV exports."""
     text = doc.text or ""
     unit = _doc_unit(text)
-    out, page, cols = [], 1, []
+    out, page, cols, page_confidence, current_year = [], 1, [], 1.0, years()[-1]
     for line in text.splitlines():
-        if m := re.match(r"\[page (\d+)\]", line):
+        if m := re.match(r"\[page (\d+)(?: confidence=([0-9.]+))?", line):
             page = int(m.group(1))
+            page_confidence = float(m.group(2) or 1.0)
             continue
         found_years = _YEAR.findall(line)
+        if len(found_years) == 1:
+            current_year = found_years[0]
         low = line.lower()
         label = next((f for f, words in LABELS.items() if any(w in low for w in words)), None)
         if label is None:
@@ -183,11 +324,12 @@ def extract_rules(doc: Document) -> list[dict]:
         elif len(found_years) == 1:
             periods = found_years  # "2025年营业收入 1,260万元"
         else:
-            periods = [years()[-1]]
+            periods = [current_year]
         for period, v in zip(periods, values[-len(periods):]):
             u = unit or ("元" if abs(v) >= 1_000_000 else "万元")
             out.append({"period": period, "field": label, "value": round(_to_rmb_m(v, u), 3), "unit_in_source": u,
-                        "page": page, "quote": line.strip()[:300], "confidence": 0.6 if cols else 0.35})
+                        "page": page, "quote": line.strip()[:300],
+                        "confidence": min(page_confidence, 0.88 if cols else 0.72)})
     return out
 
 
@@ -232,10 +374,15 @@ def extract(session: Session, doc: Document, user: User | None = None, use_llm: 
     if rows is None:
         rows = extract_rules(doc)
     out = []
+    existing = {(f.period, f.field, round(f.value, 6), f.page, f.quote) for f in doc.target.fields
+                if f.document_id == doc.id}
     for r in rows:
         if r["field"] not in FIN_FIELDS:
             continue
-        f = ExtractedField(target_id=doc.target_id, document_id=doc.id, period=str(r["period"])[:10], field=r["field"],
+        key = (str(r["period"])[:10], r["field"], round(float(r["value"]), 6), r.get("page"), r.get("quote", "")[:300])
+        if key in existing:
+            continue
+        f = ExtractedField(target_id=doc.target_id, document_id=doc.id, period=key[0], field=r["field"],
                            value=r["value"], unit_in_source=r["unit_in_source"], page=r.get("page"),
                            quote=r.get("quote", "")[:300], confidence=float(r.get("confidence", 0.5)), method=method)
         doc.target.fields.append(f)

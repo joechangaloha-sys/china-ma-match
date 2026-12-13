@@ -8,6 +8,19 @@ Research brief for Kimi (26 Oct): `docs/kimi-handoff.md`; Kimi writes its findin
 
 Keep this file current after each meaningful piece of work (Joe's standing instruction).
 
+## Automated teaser construction studio — 14 December 2026
+
+Branch `chatgpt/automated-teaser-studio` adds batch quarantine uploads, local PDF/XLSX/DOCX/image processing,
+macOS Vision or local Tesseract Chinese OCR, A100000/A105000 extraction, three-year financial reconciliation and
+automatic follow-up questions. Local OCR uses Tesseract or macOS Vision when available and a bundled RapidOCR/ONNX
+fallback verified against the fictional Chinese scan. Accounting profit, net profit, taxable income and income tax remain separate.
+Every proposed value retains document/page/source text/confidence and needs deal-manager confirmation before it can
+seed the existing anonymised bilingual teaser engine. Existing re-identification, evidence, seller-approval and
+release gates remain unchanged. The new bilingual studio exports institutional Easy Deal PDFs. Two complete fictional
+packages (stable Project Orchid and volatile/loss-recovery Project Ember), focused end-to-end tests, operating guide
+and video script are included. No external AI, provider account, production deployment, publication or main merge was
+performed. Validation at this checkpoint: 242 tests passed. PR: pending final browser QA and push.
+
 ## Public marketing sitemap — 24 November 2026
 
 [Pull request 25](https://github.com/joechangaloha-sys/china-ma-match/pull/25) adds anonymous crawl instructions and a sitemap for the Chinese and English introduction and services pages on the production marketing branch. Private routes retain the existing demo gate. The production rollout and Google sitemap submission are pending.

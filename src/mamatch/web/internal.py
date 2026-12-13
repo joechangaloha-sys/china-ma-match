@@ -4,15 +4,16 @@ Every route here requires a signed-in deal manager. The pages are marked interna
 """
 
 from pathlib import Path
+import re
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, PlainTextResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import (analytics, auth, authority, buyers, datacheck, dealstatus, documents, fees, infomemo, listing, matching, offers,
                 pipeline, plans, teaser)
-from .. import config, upload_security
+from .. import config, upload_security, teaser_studio, pdf_export
 from ..models import (Adviser, AuditEvent, Buyer, Document, ExpertReferral, ExtractedField, InfoMemo,
                       MandateAuthorization, Match, Target, Teaser, User)
 from ..taxonomy import FOUNDER_TRANSITION, INVENTORY, PAYMENT_TERMS, PERMITS, PREMISES, TIMING
@@ -312,6 +313,28 @@ async def doc_upload(target_id: int, kind: str = Form("other"), file: UploadFile
     return back(f"{I}/targets/{t.id}#documents", "Uploaded")
 
 
+@router.post("/targets/{target_id}/documents/batch")
+async def doc_upload_batch(target_id: int, kind: str = Form("other"), files: list[UploadFile] = File(...),
+                           user: User = Depends(dm), s: Session = Depends(get_session)):
+    """Batch upload with the same per-file quarantine and validation as a single upload."""
+    t = _t(s, target_id)
+    if not files or len(files) > 50:
+        return back(f"{I}/targets/{t.id}#documents", "Choose 1–50 files per batch.")
+    saved, errors = 0, []
+    for file in files:
+        try:
+            documents.save(s, t, user, kind, file.filename or "upload", await file.read(documents.MAX_BYTES + 1),
+                           file.content_type or "")
+            saved += 1
+        except ValueError as exc:
+            errors.append(f"{file.filename}: {exc}")
+    auth.log(s, user, "document_batch_upload", target_id=t.id, saved=saved, rejected=len(errors))
+    message = f"{saved} files quarantined for scanning"
+    if errors:
+        message += f"; {len(errors)} rejected: " + " | ".join(errors[:3])
+    return back(f"{I}/targets/{t.id}#documents", message)
+
+
 @router.get("/documents/{doc_id}")
 def doc_view(doc_id: int, request: Request, user: User = Depends(dm), s: Session = Depends(get_session)):
     doc = s.get(Document, doc_id) or not_found()
@@ -331,6 +354,50 @@ def doc_extract(doc_id: int, user: User = Depends(dm), s: Session = Depends(get_
     if doc.target.status in ("draft", "documents_requested"):
         doc.target.status = "extraction_review"
     return back(f"{I}/targets/{doc.target_id}#documents", f"{len(fields)} 个数字待审核 figures to review")
+
+
+@router.get("/targets/{target_id}/teaser-studio", response_class=HTMLResponse)
+def teaser_studio_page(target_id: int, request: Request, user: User = Depends(dm),
+                       s: Session = Depends(get_session)):
+    t = _t(s, target_id)
+    return render(request, "teaser_studio.html", user, portal="internal", t=t,
+                  analysis=teaser_studio.analyse(t), FIN_FIELDS=datacheck.FIN_FIELDS)
+
+
+@router.post("/targets/{target_id}/teaser-studio/extract")
+def teaser_studio_extract(target_id: int, user: User = Depends(dm), s: Session = Depends(get_session)):
+    t = _t(s, target_id)
+    count = teaser_studio.extract_all(s, t, user, use_llm=False)
+    if t.status in ("draft", "documents_requested"):
+        t.status = "extraction_review"
+    auth.log(s, user, "studio_extraction_run", target_id=t.id, fields=count)
+    return back(f"{I}/targets/{t.id}/teaser-studio", f"{count} new source-linked figures extracted")
+
+
+@router.post("/targets/{target_id}/teaser-studio/draft")
+def teaser_studio_draft(target_id: int, language: str = Form("zh"), user: User = Depends(dm),
+                        s: Session = Depends(get_session)):
+    t = _t(s, target_id)
+    if language not in teaser.LANGUAGES:
+        raise HTTPException(400, "Unknown language")
+    try:
+        artifact = teaser_studio.draft(s, t, language)
+    except ValueError as exc:
+        return back(f"{I}/targets/{t.id}/teaser-studio", str(exc))
+    auth.log(s, user, "studio_teaser_draft", target_id=t.id, teaser_id=artifact.id,
+             generated_by=artifact.generated_by)
+    return back(f"{I}/targets/{t.id}/teaser-studio", "Anonymous teaser draft generated from confirmed figures")
+
+
+@router.get("/teasers/{teaser_id}/pdf")
+def teaser_pdf(teaser_id: int, user: User = Depends(dm), s: Session = Depends(get_session)):
+    artifact = s.get(Teaser, teaser_id) or not_found()
+    auth.log(s, user, "teaser_pdf_export", target_id=artifact.target_id, teaser_id=artifact.id)
+    safe_code = re.sub(r"[^A-Za-z0-9_-]+", "-", artifact.target.code_name).strip("-")[:60] or "Teaser"
+    filename = f"Easy-Deal-{safe_code}-{artifact.language}-v{artifact.version}.pdf"
+    return Response(pdf_export.teaser_pdf(artifact), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"',
+                             "Cache-Control": "no-store"})
 
 
 @router.post("/documents/{doc_id}/data-room")

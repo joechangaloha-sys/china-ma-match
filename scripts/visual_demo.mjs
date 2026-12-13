@@ -116,7 +116,34 @@ try {
   const mobile = await layout();
   if (!mobile.demoWarning || mobile.overflow) throw new Error(`Mobile layout failed: ${JSON.stringify(mobile)}`);
   await screenshot("04-mobile-opportunities");
-  console.log(JSON.stringify({ result: "passed", chinese, english, mobile, screenshots: output }, null, 2));
+
+  // Authenticated Intelligent Teaser Construction Studio: matching desktop/mobile
+  // checks in both editions, using only the seeded fictional deal-manager account.
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
+  await navigate(`${base}/zh/login`, "/zh/login");
+  await evaluate(`document.querySelector('[name=email]').value='dm@demo.mamatch.test'; document.querySelector('[name=password]').value='demo-pass-2026'; document.querySelector('form').submit(); true`);
+  await until(() => evaluate(`document.readyState === 'complete' && location.pathname === '/zh/internal'`), "deal-manager login");
+  await navigate(`${base}/zh/internal/targets/1/teaser-studio`, "/zh/internal/targets/1/teaser-studio");
+  const studioZhDesktop = await layout();
+  if (studioZhDesktop.overflow || !await evaluate(`document.body.innerText.includes('智能项目简介构建工作台')`)) throw new Error(`Chinese studio desktop failed: ${JSON.stringify(studioZhDesktop)}`);
+  await screenshot("05-studio-zh-desktop");
+
+  await navigate(`${base}/en/internal/targets/1/teaser-studio`, "/en/internal/targets/1/teaser-studio");
+  const studioEnDesktop = await layout();
+  if (studioEnDesktop.overflow || !await evaluate(`document.body.innerText.includes('Intelligent Teaser Construction Studio')`)) throw new Error(`English studio desktop failed: ${JSON.stringify(studioEnDesktop)}`);
+  await screenshot("06-studio-en-desktop");
+
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await navigate(`${base}/zh/internal/targets/1/teaser-studio`, "/zh/internal/targets/1/teaser-studio");
+  const studioZhMobile = await layout();
+  if (studioZhMobile.overflow) throw new Error(`Chinese studio mobile overflow: ${JSON.stringify(studioZhMobile)}`);
+  await screenshot("07-studio-zh-mobile");
+  await navigate(`${base}/en/internal/targets/1/teaser-studio`, "/en/internal/targets/1/teaser-studio");
+  const studioEnMobile = await layout();
+  if (studioEnMobile.overflow) throw new Error(`English studio mobile overflow: ${JSON.stringify(studioEnMobile)}`);
+  await screenshot("08-studio-en-mobile");
+  console.log(JSON.stringify({ result: "passed", chinese, english, mobile, studioZhDesktop, studioEnDesktop,
+    studioZhMobile, studioEnMobile, screenshots: output }, null, 2));
   ws.close();
 } finally {
   stop(chrome);

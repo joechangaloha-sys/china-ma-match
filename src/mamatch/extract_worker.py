@@ -7,7 +7,7 @@ from pathlib import Path
 def main():
     if sys.platform == "linux":
         resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024, 512 * 1024 * 1024))
-    resource.setrlimit(resource.RLIMIT_CPU, (10, resource.getrlimit(resource.RLIMIT_CPU)[1]))
+    resource.setrlimit(resource.RLIMIT_CPU, (45, resource.getrlimit(resource.RLIMIT_CPU)[1]))
     from .documents import _read_text_untrusted
     sys.stdout.write(_read_text_untrusted(Path(sys.argv[1]))[:200000])
 
