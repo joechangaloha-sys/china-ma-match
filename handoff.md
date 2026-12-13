@@ -19,7 +19,8 @@ seed the existing anonymised bilingual teaser engine. Existing re-identification
 release gates remain unchanged. The new bilingual studio exports institutional Easy Deal PDFs. Two complete fictional
 packages (stable Project Orchid and volatile/loss-recovery Project Ember), focused end-to-end tests, operating guide
 and video script are included. No external AI, provider account, production deployment, publication or main merge was
-performed. Validation at this checkpoint: 242 tests passed. PR: pending final browser QA and push.
+performed. Validation: 243 tests passed; bilingual desktop/mobile browser QA passed with no horizontal overflow.
+PR: https://github.com/joechangaloha-sys/china-ma-match/pull/36
 
 ## Public marketing sitemap — 24 November 2026
 
