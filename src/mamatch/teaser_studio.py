@@ -5,16 +5,17 @@ proposed until an analyst confirms them through the existing review control.
 """
 from collections import defaultdict
 
-from . import datacheck, documents, teaser
+from . import datacheck, documents, teaser, upload_security
 
 
-CORE_FIELDS = ("revenue", "accounting_profit", "net_profit", "taxable_income", "income_tax")
+CORE_FIELDS = ("revenue", "accounting_profit", "net_profit", "taxable_income")
 
 
 def analyse(target) -> dict:
     grouped = defaultdict(list)
+    usable_ids = {doc.id for doc in target.documents if upload_security.usable(doc)}
     for field in target.fields:
-        if field.status != "rejected":
+        if field.status != "rejected" and field.document_id in usable_ids:
             grouped[(field.period, field.field)].append(field)
 
     reconciled, inconsistencies = [], []
@@ -79,17 +80,19 @@ def extract_all(session, target, user, use_llm=False) -> int:
     """Extract every clean document; quarantined files remain untouched."""
     count = 0
     for doc in target.documents:
-        if doc.text and doc.security_status == "clean":
+        if doc.text and upload_security.usable(doc):
             count += len(documents.extract(session, doc, user, use_llm=use_llm))
     return count
 
 
 def sync_confirmed_summary(target) -> None:
     """Feed only analyst-confirmed latest-year values into the teaser engine."""
-    years = sorted((target.financials or {}).keys())
-    if not years:
+    usable_ids = {doc.id for doc in target.documents if upload_security.usable(doc)}
+    evidence = [row for row in target.fields if row.status == "confirmed" and row.document_id in usable_ids]
+    if not evidence:
         raise ValueError("No analyst-confirmed financial information is available.")
-    latest = (target.financials or {}).get(years[-1], {})
+    year = max(row.period for row in evidence)
+    latest = {row.field: row.value for row in evidence if row.period == year}
     if latest.get("revenue") is None or latest.get("net_profit") is None:
         raise ValueError("Confirm latest-year revenue and net profit before drafting a teaser.")
     target.revenue = float(latest["revenue"])

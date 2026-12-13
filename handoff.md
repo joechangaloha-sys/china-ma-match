@@ -8,6 +8,14 @@ Research brief for Kimi (26 Oct): `docs/kimi-handoff.md`; Kimi writes its findin
 
 Keep this file current after each meaningful piece of work (Joe's standing instruction).
 
+## Teaser Studio follow-up — 14 December 2026
+
+PR #36 adds an evidence-linked transcription flow for handwriting and unclear scans, a bounded local
+OCR contrast retry, more conservative A100000/A105000 extraction, and Poppler/ClamAV binaries in
+the standard container build. The legacy extraction route also enforces local-only processing.
+Studio drafts require confirmed values linked to originals that still pass the integrity check.
+Encrypted files require an authorised, locally unlocked copy. The scanner still needs current signatures.
+
 ## Automated teaser construction studio — 14 December 2026
 
 Branch `chatgpt/automated-teaser-studio` adds batch quarantine uploads, local PDF/XLSX/DOCX/image processing,

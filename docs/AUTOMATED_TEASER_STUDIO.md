@@ -59,8 +59,20 @@ idempotent extraction, confirmation gating, anonymisation and valid PDF generati
 
 ## Limitations
 
-- OCR accuracy depends on scan quality. Low-confidence text must be checked against the rendered original.
-- Complex merged spreadsheets, handwritten returns and password-protected files are not supported.
-- A100000 and common supporting schedules are recognised by labels; this is not a tax-opinion engine.
+- For handwriting or unclear scans, open the security-cleared original and use the studio transcription form.
+  Enter the printed amount and unit, fiscal year, page and source wording. Confirm the proposal in the
+  mandate document review table. Automatic Chinese handwriting recognition remains unverified.
+- For a password-protected file, the authorised holder can save an unencrypted copy in a trusted local
+  desktop app or request a copy from the issuer. Retain the original in the approved record store and
+  upload the copy through normal quarantine. Easy Deal does not collect document passwords.
+- OCR rasterises the first 12 PDF pages. For later pages, use a smaller source export with a recorded
+  page mapping or transcribe from the cleared original.
+- The parser distinguishes income after tax adjustments, taxable income, assessed income tax and actual
+  tax payable. Ambiguous rows and unclear reporting units or periods require analyst review.
+  Official references: [A100000](https://12366.chinatax.gov.cn/bzds/056/056.html) and
+  [A105000](https://12366.chinatax.gov.cn/bzds/053/053.html).
 - The PDF is a professional draft, not a fairness opinion, audit report or automatically releasable document.
-- Scanner installation remains an operator responsibility; the application fails closed if it is unavailable.
+- The Docker image includes Poppler and the ClamAV command-line scanner. Configure the existing
+  MAMATCH_CLAMD_SOCKET for a locally maintained daemon or set MAMATCH_CLAMSCAN_PATH to /usr/bin/clamscan
+  and mount a current signature database at the scanner's default database location. Without current
+  signatures, uploads remain quarantined.

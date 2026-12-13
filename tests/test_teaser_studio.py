@@ -3,9 +3,60 @@ from pathlib import Path
 from sqlalchemy import select
 
 from mamatch import config, documents, pdf_export, teaser_studio
-from mamatch.models import Target, User
+from mamatch.models import Document, Target, User
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_tax_form_preserves_distinct_tax_bases_and_skips_ambiguous_rows():
+    text = ("[page 1 confidence=0.98 source=pdf-text]\nA100000\n"
+            "税款所属期间：2025-01-01 至 2025-12-31\n金额单位：元\n"
+            "13 三、利润总额（10+11-12） 1,000,000\n"
+            "19 四、纳税调整后所得（13-14+15） 1,100,000\n"
+            "23 五、应纳税所得额（19-22） 900,000\n"
+            "实际应纳所得税额 225,000\n"
+            "净利润 100 200\n应纳税所得额同比增长 10%")
+    result = documents.extract_rules(Document(text=text))
+    assert {row["field"]: row["value"] for row in result} == {
+        "accounting_profit": 1, "post_adjustment_income": 1.1, "taxable_income": .9,
+        "actual_income_tax": .225,
+    }
+    assert documents.extract_rules(Document(text=text.replace("金额单位：元", ""))) == []
+
+
+def test_a105000_totals_preserve_column_direction():
+    rows = documents.extract_rules(Document(text=(
+        "附表A105000（虚构）\n2025年度\n单位：万元\n行次 项目 账载金额 税收金额 调增金额 调减金额\n"
+        "45 合计（1+12+31+36） * * 180 45\n"
+    )))
+    assert [(r["field"], r["value"]) for r in rows] == [
+        ("tax_adjustment_increase", 1.8), ("tax_adjustment_decrease", .45)
+    ]
+
+
+def test_transcription_requires_clearance_and_confirmed_original(seeded, clean_file):
+    manager = seeded.scalar(select(User).where(User.role == "deal_manager"))
+    target = seeded.scalar(select(Target).where(Target.code_name == "Project Delta"))
+    target.financials = {"2025": {"revenue": 10, "net_profit": 1}}
+    doc = Document(target=target, filename="scan.txt", kind="financials", stored_path="")
+    seeded.add(doc)
+    seeded.flush()
+    def propose(field, value):
+        return documents.transcribe(seeded, doc, manager, "2025", field, value, "万元", 1, "原文数值")
+    with pytest.raises(ValueError, match="security-cleared"):
+        propose("revenue", 1000)
+    clean_file(doc)
+    revenue, profit = propose("revenue", 1000), propose("net_profit", 100)
+    assert revenue.status == "proposed" and revenue.method == "manual"
+    with pytest.raises(ValueError, match="confirmed"):
+        teaser_studio.draft(seeded, target, "en")
+    for row in (revenue, profit):
+        documents.review(seeded, row, manager, True)
+    assert teaser_studio.draft(seeded, target, "en").status == "draft"
+    Path(doc.stored_path).write_bytes(b"changed")
+    with pytest.raises(ValueError, match="confirmed"):
+        teaser_studio.draft(seeded, target, "en")
 
 
 def _load_package(session, target, manager, slug, tmp_path, monkeypatch):

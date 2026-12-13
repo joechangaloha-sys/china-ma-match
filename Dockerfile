@@ -9,6 +9,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends poppler-utils clamav libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
 # Package index for pip and uv. Defaults to PyPI; the Beijing server passes Tencent's mirror
 # (deploy/lighthouse/deploy_beijing.sh) because downloads from PyPI often stall in mainland China.
 ARG PIP_INDEX_URL=https://pypi.org/simple

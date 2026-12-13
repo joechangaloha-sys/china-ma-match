@@ -270,7 +270,7 @@ async def target_data(target_id: int, request: Request, user: User = Depends(dm)
 def target_datacheck(target_id: int, user: User = Depends(dm), s: Session = Depends(get_session)):
     t = _t(s, target_id)
     try:
-        dc = datacheck.run(s, t)
+        dc = datacheck.run(s, t, use_llm=False)
     except ValueError as exc:
         return back(f"{I}/targets/{t.id}#data", str(exc))
     auth.log(s, user, "data_check", target_id=t.id, findings=len(dc.findings), generated_by=dc.generated_by)
@@ -361,7 +361,25 @@ def teaser_studio_page(target_id: int, request: Request, user: User = Depends(dm
                        s: Session = Depends(get_session)):
     t = _t(s, target_id)
     return render(request, "teaser_studio.html", user, portal="internal", t=t,
-                  analysis=teaser_studio.analyse(t), FIN_FIELDS=datacheck.FIN_FIELDS)
+                  analysis=teaser_studio.analyse(t), FIN_FIELDS=datacheck.FIN_FIELDS,
+                  sources=[doc for doc in t.documents if upload_security.usable(doc)])
+
+
+@router.post("/targets/{target_id}/teaser-studio/transcribe")
+def teaser_studio_transcribe(target_id: int, request: Request, document_id: int = Form(...),
+                             period: str = Form(...), field: str = Form(...), value: float = Form(...),
+                             unit: str = Form(...), page: int = Form(...), quote: str = Form(...),
+                             user: User = Depends(dm), s: Session = Depends(get_session)):
+    doc = s.get(Document, document_id)
+    if doc is None or doc.target_id != target_id:
+        return not_found()
+    destination = f"{I}/targets/{target_id}/teaser-studio"
+    try:
+        documents.transcribe(s, doc, user, period, field, value, unit, page, quote)
+    except ValueError:
+        return back(destination, "请核对资料安全状态、年度、科目、金额、单位、页码及原文。"
+                    if get_lang(request) == "zh" else "Check source clearance, year, metric, amount, unit, page and transcription.")
+    return back(destination, "手工录入数值已提交复核。" if get_lang(request) == "zh" else "Transcribed amount submitted for review.")
 
 
 @router.post("/targets/{target_id}/teaser-studio/extract")
