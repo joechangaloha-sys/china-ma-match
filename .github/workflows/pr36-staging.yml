@@ -36,9 +36,11 @@ jobs:
             --mount source=pr36-signatures,target=/var/lib/clamav,readonly \
             --mount type=bind,source="${GITHUB_WORKSPACE}/demo_packages",target=/fixtures,readonly \
             --mount type=bind,source="${GITHUB_WORKSPACE}/scripts/stage_pr36.py",target=/stage_pr36.py,readonly \
+            --mount type=bind,source="${GITHUB_WORKSPACE}/scripts/preview_pdf_export.py",target=/preview_pdf_export.py,readonly \
             --env MAMATCH_DATABASE_URL=sqlite:////app/data/staging.db \
             --env MAMATCH_CLAMSCAN_PATH=/usr/bin/clamscan \
             --env FIXTURES=/fixtures --env ARTIFACTS=/app/data/staging-results \
+            --env PREVIEW_PDF_MODULE=/preview_pdf_export.py \
             --entrypoint sh easydeal-pr36 -ec \
             'uname -a; clamscan --version; pdftoppm -v; python /stage_pr36.py' 2>&1 | tee staging-results/acceptance.log
       - name: Collect results

@@ -1,4 +1,5 @@
 import io
+import importlib.util
 import json
 import os
 import platform
@@ -9,7 +10,7 @@ from PIL import Image
 from pypdf import PdfReader
 from sqlalchemy import select
 
-from mamatch import config, db, listing
+from mamatch import config, db, listing, pdf_export
 from mamatch.models import Document, ExtractedField, Target, Teaser
 from mamatch.seed import DEMO_PASSWORD, seed
 from mamatch.web.app import app
@@ -149,3 +150,17 @@ with TestClient(app) as manager:
         result["results"].append(stage(manager, project, expected))
     (OUT / "results.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
     print(json.dumps(result, ensure_ascii=False))
+    if candidate := os.environ.get("PREVIEW_PDF_MODULE"):
+        spec = importlib.util.spec_from_file_location("mamatch.preview_pdf_export", candidate)
+        preview = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(preview)
+        pdf_export.teaser_pdf = preview.teaser_pdf
+        corrected = OUT / "corrected"
+        corrected.mkdir()
+        with db.session_scope() as session:
+            for target in session.scalars(select(Target).where(Target.code_name.in_(["Project Orchid", "Project Ember"]))):
+                for artifact in target.teasers:
+                    response = manager.get(f"/{artifact.language}/internal/teasers/{artifact.id}/pdf")
+                    assert response.status_code == 200
+                    filename = f"{target.code_name.lower().replace(' ', '-')}-{artifact.language}.pdf"
+                    (corrected / filename).write_bytes(response.content)
