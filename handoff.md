@@ -17,6 +17,13 @@ teaser facts, including sector, province, financial bands and transaction type. 
 use separators supported by their PDF fonts. The Linux acceptance run uses the committed
 exporter for both fictional companies and checks the four outputs in Poppler.
 
+## Three-year institutional teaser and source-backed company profile
+
+Institutional PDFs can carry a three-year confirmed financial table and an anonymised operating
+profile, including licence/ownership, customers, competition and outstanding creditor categories.
+Disclosure uses saved claims with the existing release controls. The brief and legacy PDFs remain
+available, and incomplete three-year history is omitted.
+
 ## Dashboard shortcut for teaser creation
 
 The deal-manager landing page and pilot metrics dashboard let the manager select a project

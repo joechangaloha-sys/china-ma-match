@@ -141,3 +141,55 @@ def test_extract_is_idempotent(seeded, tmp_path, monkeypatch):
     first = _load_package(seeded, target, manager, "project-orchid", tmp_path, monkeypatch)
     second = teaser_studio.extract_all(seeded, target, manager, use_llm=False)
     assert first > 0 and second == 0
+
+
+
+def test_institutional_history_and_profile_use_confirmed_anonymous_sources(seeded, tmp_path, monkeypatch):
+    from io import BytesIO
+
+    from pypdf import PdfReader
+    from starlette.datastructures import FormData
+
+    from mamatch import release
+
+    manager = seeded.scalar(select(User).where(User.role == "deal_manager"))
+    target = seeded.scalar(select(Target).where(Target.code_name == "Project Delta"))
+    with pytest.raises(ValueError, match="licence_source"):
+        teaser_studio.save_profile(target, FormData([("ownership_en", "Founder-owned")]))
+    _load_package(seeded, target, manager, "project-orchid", tmp_path, monkeypatch)
+    with pytest.raises(ValueError, match="identifiers"):
+        teaser_studio.save_profile(target, FormData([("ownership_en", "Contact owner@example.com")]))
+    for row in target.fields:
+        if row.field in teaser_studio.HISTORIC_METRICS and row.document.filename.startswith("A100000"):
+            documents.review(seeded, row, manager, True)
+
+    history = teaser_studio.institutional_history(target)
+    assert [row["year"] for row in history] == [2023, 2024, 2025]
+    assert [row["revenue"] for row in history] == ["50–100百万元", "100–200百万元", "100–200百万元"]
+    teaser_studio.save_profile(target, FormData([
+        ("ownership_zh", "创始人持股"), ("ownership_en", "Founder-owned"),
+        ("customers_zh", "工业设备制造商"), ("customers_en", "Industrial equipment manufacturers"),
+        ("customer_tenure_zh", "主要合作关系超过五年"), ("customer_tenure_en", "Key relationships span over five years"),
+        ("competition_zh", "与地区设备供应商竞争"), ("competition_en", "Competes with regional equipment suppliers"),
+        ("debt_status", "outstanding"), ("debt_type", "banks"), ("debt_type", "soes"), ("debt_type", "corporates"),
+        ("teaser_founded_year", "2014"), ("teaser_deal_type", "majority"),
+        ("teaser_sale_reason", "strategic"), ("teaser_founder_transition", "2y"),
+    ]))
+    for artifact in teaser_studio.draft_bilingual(seeded, target):
+        pages = PdfReader(BytesIO(pdf_export.teaser_pdf(artifact, institutional=True))).pages
+        assert len(pages) >= 3
+        text = " ".join(" ".join(page.extract_text().split()) for page in pages)
+        expected = ("三年财务表现", "创始人持股", "工业设备制造商", "地区设备供应商", "银行") if artifact.language == "zh" else (
+            "Three-year financial performance", "Founder-owned", "Industrial equipment manufacturers",
+            "regional equipment suppliers", "Banks")
+        transaction = ("2010-2019年", "控股权转让", "引入产业方", "约两年", "国有企业", "其他企业") if artifact.language == "zh" else (
+            "2010-2019", "Majority stake", "industrial partner", "around two years", "State-owned enterprises", "Other corporates")
+        missing = [value for value in (*expected, *transaction) if value not in text]
+        assert not missing, (artifact.language, missing)
+        assert all(value not in text for value in ("FICTION001", "A100000-2025.pdf", "华东兰科", "12.8", "2014", "■", "□"))
+        assert artifact.body["institutional_history"] == history
+    row = next(row for row in target.fields if row.period == "2023" and row.field == "revenue"
+               and row.status == "confirmed")
+    row.status = "proposed"
+    assert teaser_studio.institutional_history(target) == []
+    assert "Confirmed financial history changed; regenerate the teaser." in release.validation_errors(artifact)

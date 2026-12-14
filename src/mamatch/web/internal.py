@@ -377,8 +377,34 @@ def teaser_studio_page(target_id: int, request: Request, user: User = Depends(dm
     t = _t(s, target_id)
     return render(request, "teaser_studio.html", user, portal="internal", t=t,
                   analysis=teaser_studio.analyse(t), FIN_FIELDS=datacheck.FIN_FIELDS,
+                  profile_fields=teaser_studio.PROFILE_FIELDS, debt_types=teaser_studio.DEBT_TYPES,
+                  debt_statuses=teaser_studio.DEBT_STATUS,
                   CHECKLIST=documents.CHECKLIST,
                   sources=[doc for doc in t.documents if upload_security.usable(doc)])
+
+
+@router.post("/targets/{target_id}/teaser-studio/profile")
+async def studio_profile(target_id: int, request: Request, user: User = Depends(dm), s: Session = Depends(get_session)):
+    target = _t(s, target_id)
+    lang = get_lang(request)
+    destination = f"{I}/targets/{target_id}/teaser-studio#teaser-profile"
+    try:
+        teaser_studio.save_profile(target, await request.form())
+    except ValueError as exc:
+        labels = {
+            "length": ("每项简介不得超过450字。", "Keep each profile entry within 450 characters."),
+            "language": ("请用英文填写英文栏。", "Use English in the English fields."),
+            "year": ("请填写有效的成立年份。", "Enter a valid founding year."),
+            "terms": ("请选择有效的交易条款。", "Select a valid transaction term."),
+            "identifiers": ("请删除身份信息或过于精确的数据。", "Remove identifying details or overly exact figures."),
+            "licence_source": ("请先上传营业执照或股权说明并完成安全扫描。",
+                               "Upload and scan the licence or ownership document first."),
+        }
+        return back(destination, labels[str(exc)][lang == "en"])
+    auth.log(s, user, "teaser_profile_saved", target_id=target.id)
+    s.commit()
+    return back(destination, "简介资料已保存，请重新生成草稿。" if lang == "zh"
+                else "Profile saved. Generate a new draft to include it.")
 
 
 @router.post("/targets/{target_id}/teaser-studio/documents/{document_id}/process")

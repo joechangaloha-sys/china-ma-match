@@ -143,6 +143,10 @@ def validation_errors(artifact):
                         errors.append(f'Invalid financial table value: {field}.')
                 except (TypeError, ValueError):
                     errors.append(f'Invalid financial table value: {field}.')
+    if kind(artifact) == 'teaser' and artifact.body.get('institutional_history'):
+        from .teaser_studio import institutional_history
+        if artifact.body['institutional_history'] != institutional_history(target):
+            errors.append('Confirmed financial history changed; regenerate the teaser.')
     if not evidence_complete(artifact):
         errors.append('Every assertion needs an evidence reference and a named human review.')
     score, found = reid.check(target, artifact.body)

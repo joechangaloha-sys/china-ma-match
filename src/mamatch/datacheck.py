@@ -224,8 +224,9 @@ def run(session: Session, target: Target, use_llm: bool = True) -> DataCheck:
     findings = rules(target)
     generated_by = "rules"
     if use_llm:
+        checklist = {key: value for key, value in (target.disclosures or {}).items() if key in DISCLOSURES}
         prompt = (f"Sector: {target.sector}; province: {target.province}; employees: {target.employees}\n"
-                  f"Financials (RMB m): {target.financials}\nChecklist: {target.disclosures}\n"
+                  f"Financials (RMB m): {target.financials}\nChecklist: {checklist}\n"
                   f"Adviser notes: {target.description}\nAlready found: {[f['message'] for f in findings]}")
         extra = llm.structured(REVIEW_SYSTEM, prompt, REVIEW_SCHEMA)
         if extra is not None:

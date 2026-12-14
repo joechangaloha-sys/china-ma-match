@@ -5,12 +5,15 @@ fields and deterministic templates. Names, city, registry code and brands stay i
 afterwards by the re-identification check, which runs on every draft whoever wrote it.
 """
 
+import re
+
 from sqlalchemy.orm import Session
 
 from . import reid, release
 from .models import Target, Teaser
 from .taxonomy import DEAL_TYPES, SALE_REASONS, SECTORS, macro_region
 
+CJK = re.compile(r"[\u3000-\u303f\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]")
 LANGUAGES = {"zh": "Simplified Chinese", "en": "English"}
 
 TEASER_SCHEMA = {
@@ -96,23 +99,27 @@ def localised(f: dict, language: str) -> dict:
 def draft_offline(target: Target, f: dict, language: str) -> dict:
     f = localised(f, language)
     if language == "en":
+        reason = [f"Reason for sale: {f['sale_reason']}"] if f["sale_reason"] else []
+        transaction = f" Transaction: {f['deal_type']}." if f["deal_type"] else ""
         tenure = f", operating for {f['years_operating']}" if target.founded_year is not None else ""
         team = [f"Team of {f['employees_band']}"] if target.employees is not None else []
         return {
             "headline": f"{f['code_name']}: {f['sector_en']} company in {f['region'] or f['province']}",
             "summary": (f"A {f['sector_en'].lower()} business in {f['province']} province{tenure}. "
-                        f"Revenue {f['revenue_band']}, net profit {f['net_profit_band']}. "
-                        f"Transaction: {f['deal_type']}."),
-            "highlights": [*team, f"Reason for sale: {f['sale_reason']}"],
+                        f"Revenue {f['revenue_band']}, net profit {f['net_profit_band']}."
+                        f"{transaction}"),
+            "highlights": [*team, *reason],
             "ideal_buyer": f"Strategic buyer in {f['sector_en'].lower()} or adjacent industries.",
         }
+    reason = [f"出售原因：{f['sale_reason']}"] if f["sale_reason"] else []
+    transaction = f"交易方式：{f['deal_type']}。" if f["deal_type"] else ""
     tenure = f"，经营{f['years_operating']}" if target.founded_year is not None else ""
     team = [f"员工规模{f['employees_band']}"] if target.employees is not None else []
     return {
         "headline": f"{f['code_name']}：{f['region'] or f['province']}{f['sector_zh']}企业",
         "summary": (f"位于{f['province']}的{f['sector_zh']}企业{tenure}。"
-                    f"年营业收入{f['revenue_band']}，净利润{f['net_profit_band']}。交易方式：{f['deal_type']}。"),
-        "highlights": [*team, f"出售原因：{f['sale_reason']}"],
+                    f"年营业收入{f['revenue_band']}，净利润{f['net_profit_band']}。{transaction}"),
+        "highlights": [*team, *reason],
         "ideal_buyer": f"{f['sector_zh']}及上下游产业方。",
     }
 
@@ -133,6 +140,19 @@ def draft(session: Session, target: Target, language: str = "zh", use_llm: bool 
     from . import listing
     body['listing_claims'] = {k: v for k, v in listing.card(target).items()
                               if k not in {'ready', 'checks', 'checks_as_of'}}
+    from . import teaser_studio
+    institutional = teaser_studio.institutional_profile(target, language)
+    products = target.products_zh if language == "zh" else target.products_en
+    if (products and not (language == "en" and CJK.search(products))
+            and not reid.check(target, {"business": products})[1]):
+        institutional.setdefault("business", products)
+    if target.founded_year and 1900 <= target.founded_year:
+        decade = target.founded_year // 10 * 10
+        institutional["founding_period"] = f"{decade}–{decade + 9}" + ("年" if language == "zh" else "")
+    if institutional:
+        body["institutional_profile"] = institutional
+    if history := teaser_studio.institutional_history(target):
+        body["institutional_history"] = history
     score, findings = reid.check(target, body)
     source_hash = release.source_digest(target)
     latest = max((t for t in target.teasers if t.language == language), key=lambda t: t.version, default=None)

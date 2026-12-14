@@ -60,6 +60,21 @@ The ZIPs are for upload convenience. Regenerate them with:
 uv run python scripts/build_fictional_packages.py
 ```
 
+
+## Expanded institutional profile
+
+Three consecutive fiscal years appear when year-by-year revenue and net profit have been confirmed
+from security-cleared tax returns or financial statements. Accounting profit appears where confirmed.
+Unresolved source conflicts keep the affected measure out. The PDF discloses only ranges, while
+the internal reconciliation retains exact values, source pages and document evidence.
+
+A deal manager can save anonymised Chinese and English business and customer descriptions, operating
+history, local competition, licence and ownership summaries, and confirmed outstanding-debt status
+and creditor classes. Use only verified evidence. Licence and ownership summaries require a cleared
+registration or ownership document. Use the existing claim review to bind the text to the relevant
+document before release. The export excludes original records and exact identifiers. Transaction
+sections use the saved sale reason, stake structure and agreed founder handover terms.
+
 ## Verification
 
 ```bash
