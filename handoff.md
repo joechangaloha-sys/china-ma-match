@@ -21,7 +21,8 @@ exporter for both fictional companies and checks the four outputs in Poppler.
 
 Combined annual tax returns and explicitly headed year-comparison columns now produce
 separate fiscal-year proposals with local units and page-level evidence. Confirmation uses
-the existing review workflow to preserve other years.
+the existing review workflow to preserve other years. Full regression: 259 passed.
+[PR #40](https://github.com/joechangaloha-sys/china-ma-match/pull/40).
 
 ## Three-year institutional teaser and source-backed company profile
 
