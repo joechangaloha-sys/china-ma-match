@@ -261,6 +261,7 @@ def test_studio_processes_batch_then_generates_both_drafts(app, db_url, monkeypa
         dm.post(f"/en/internal/fields/{field_id}/review", data={"decision": "confirm", "studio": "true"})
     for _ in range(2):
         dm.post(studio + "/draft", data={"language": "both"})
+    assert dm.get(studio).text.count('<article class="teaser">') == 2
     with db.session_scope(db_url) as check:
         drafts = check.get(Target, tid).teasers
         assert len(drafts) == 2 and {d.language for d in drafts} == {"zh", "en"}
