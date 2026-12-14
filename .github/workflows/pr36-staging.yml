@@ -1,0 +1,50 @@
+name: PR 36 isolated Linux staging
+
+on:
+  push:
+    branches: [chatgpt/pr36-linux-staging]
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the PR Docker image
+        run: |
+          git diff --exit-code c2193f9 -- Dockerfile pyproject.toml uv.lock src demo_packages
+          docker build -t easydeal-pr36 .
+      - name: Update official ClamAV signatures
+        run: |
+          mkdir -p staging-results
+          docker volume create pr36-signatures
+          docker run --rm --user 0:0 --mount source=pr36-signatures,target=/var/lib/clamav \
+            --entrypoint freshclam easydeal-pr36 --stdout 2>&1 | tee staging-results/freshclam.log
+      - name: Run both fictional deals offline in the container
+        run: |
+          docker run --name pr36-acceptance --network none \
+            --mount source=pr36-signatures,target=/var/lib/clamav,readonly \
+            --mount type=bind,source="${GITHUB_WORKSPACE}/demo_packages",target=/fixtures,readonly \
+            --mount type=bind,source="${GITHUB_WORKSPACE}/scripts/stage_pr36.py",target=/stage_pr36.py,readonly \
+            --env MAMATCH_DATABASE_URL=sqlite:////app/data/staging.db \
+            --env MAMATCH_CLAMSCAN_PATH=/usr/bin/clamscan \
+            --env FIXTURES=/fixtures --env ARTIFACTS=/app/data/staging-results \
+            --entrypoint sh easydeal-pr36 -ec \
+            'uname -a; clamscan --version; pdftoppm -v; python /stage_pr36.py' 2>&1 | tee staging-results/acceptance.log
+      - name: Collect results
+        if: always()
+        run: |
+          if docker container inspect pr36-acceptance >/dev/null 2>&1; then
+            docker cp pr36-acceptance:/app/data/staging-results/. staging-results/
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: easy-deal-pr36-staging
+          path: staging-results
+          retention-days: 7
