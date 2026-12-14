@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import (analytics, auth, authority, buyers, datacheck, dealstatus, documents, fees, infomemo, listing, matching, offers,
                 pipeline, plans, teaser)
-from .. import config, upload_security, teaser_studio, pdf_export
+from .. import config, i18n, upload_security, teaser_studio, pdf_export
 from ..models import (Adviser, AuditEvent, Buyer, Document, ExpertReferral, ExtractedField, InfoMemo,
                       MandateAuthorization, Match, Target, Teaser, User)
 from ..taxonomy import FOUNDER_TRANSITION, INVENTORY, PAYMENT_TERMS, PERMITS, PREMISES, TIMING
@@ -317,28 +317,32 @@ async def doc_upload(target_id: int, kind: str = Form("other"), file: UploadFile
 
 @router.post("/targets/{target_id}/documents/batch")
 async def doc_upload_batch(target_id: int, request: Request, kind: str = Form("other"), files: list[UploadFile] = File(...),
-                           studio: bool = Form(False), user: User = Depends(dm), s: Session = Depends(get_session)):
+                           studio: bool = Form(False), process_new: bool = Form(False),
+                           user: User = Depends(dm), s: Session = Depends(get_session)):
     """Batch upload with the same per-file quarantine and validation as a single upload."""
     t = _t(s, target_id)
     destination = f"{I}/targets/{t.id}" + ("/teaser-studio" if studio else "#documents")
+    zh = studio and get_lang(request) == "zh"
     if not files or len(files) > 50:
-        return back(destination, "Choose 1–50 files per batch.")
-    saved, errors = 0, []
+        return back(destination, "每批请选择 1 至 50 份文件。" if zh else "Choose 1–50 files per batch.")
+    saved, errors = [], []
     for file in files:
         try:
-            documents.save(s, t, user, kind, file.filename or "upload", await file.read(documents.MAX_BYTES + 1),
-                           file.content_type or "")
-            saved += 1
+            doc = documents.save(s, t, user, kind, file.filename or "upload", await file.read(documents.MAX_BYTES + 1),
+                                 file.content_type or "")
+            saved.append(str(doc.id))
         except ValueError as exc:
             errors.append(f"{file.filename}: {exc}")
-    auth.log(s, user, "document_batch_upload", target_id=t.id, saved=saved, rejected=len(errors))
+    auth.log(s, user, "document_batch_upload", target_id=t.id, saved=len(saved), rejected=len(errors))
     s.commit()
-    if studio and get_lang(request) == "zh":
-        message = f"{saved} 份文件已进入隔离区，等待安全扫描。"
+    if studio and process_new and saved:
+        destination += "?batch=" + ",".join(saved)
+    if zh:
+        message = f"{len(saved)} 份文件已进入隔离区，等待安全扫描。"
         if errors:
             message += f" {len(errors)} 份未上传，请核对格式与大小。"
         return back(destination, message)
-    message = f"{saved} files quarantined for scanning"
+    message = f"{len(saved)} files quarantined for scanning"
     if errors:
         message += f"; {len(errors)} rejected: " + " | ".join(errors[:3])
     return back(destination, message)
@@ -375,12 +379,15 @@ def open_teaser_studio(target_id: int, user: User = Depends(dm), s: Session = De
 def teaser_studio_page(target_id: int, request: Request, user: User = Depends(dm),
                        s: Session = Depends(get_session)):
     t = _t(s, target_id)
+    analysis = teaser_studio.analyse(t)
     return render(request, "teaser_studio.html", user, portal="internal", t=t,
-                  analysis=teaser_studio.analyse(t), FIN_FIELDS=datacheck.FIN_FIELDS,
+                  analysis=analysis, FIN_FIELDS=datacheck.FIN_FIELDS,
                   profile_fields=teaser_studio.PROFILE_FIELDS, debt_types=teaser_studio.DEBT_TYPES,
                   debt_statuses=teaser_studio.DEBT_STATUS,
-                  CHECKLIST=documents.CHECKLIST,
-                  sources=[doc for doc in t.documents if upload_security.usable(doc)])
+                  CHECKLIST=documents.CHECKLIST, auto_kind=documents.AUTO_KIND,
+                  profile_source_kinds=documents.PROFILE_SOURCE_KINDS,
+                  extracted_ids={row.document_id for row in t.fields},
+                  sources=[doc for doc in t.documents if doc.id in analysis["usable_ids"]])
 
 
 @router.post("/targets/{target_id}/teaser-studio/profile")
@@ -419,13 +426,35 @@ def teaser_studio_process(target_id: int, document_id: int, request: Request, us
         "error": ("安全扫描未完成", "Security scan incomplete"),
         "unreadable": ("未识别到文本，请核对原件", "No readable text. Check the source document."),
         "no_figures": ("未提取到财务数值", "No financial figures extracted"),
+        "unclassified": ("请确认资料类型", "Review the document type"),
+        "reference": ("可供业务资料核验", "Ready for profile review"),
         "quarantined": ("文件仍处于隔离状态", "File is still quarantined"),
     }
     message = labels[status][0 if get_lang(request) == "zh" else 1]
     s.commit()
     if request.headers.get("accept") == "application/json":
-        return {"status": status, "count": count, "message": message}
-    return back(f"{I}/targets/{target_id}/teaser-studio", message)
+        return {"status": status, "count": count, "message": message,
+                "kind": i18n.tr(documents.CHECKLIST[doc.kind], get_lang(request))}
+    return back(f"{I}/targets/{target_id}/teaser-studio#studio-documents", message)
+
+
+@router.post("/targets/{target_id}/teaser-studio/documents/{document_id}/classify")
+def teaser_studio_classify(target_id: int, document_id: int, request: Request, kind: str = Form(...),
+                           user: User = Depends(dm), s: Session = Depends(get_session)):
+    doc = s.scalar(select(Document).where(Document.id == document_id, Document.target_id == target_id)
+                   .with_for_update()) or not_found()
+    if kind not in documents.CHECKLIST or kind == documents.AUTO_KIND:
+        raise HTTPException(400, "Unknown document type")
+    if doc.kind != documents.AUTO_KIND or not upload_security.usable(doc):
+        raise HTTPException(409, "Only cleared, unclassified files can be categorised")
+    doc.kind = kind
+    auth.log(s, user, "document_classified", target_id=target_id, document_id=document_id,
+             kind=kind, method="analyst")
+    if kind in {"tax", "financials"}:
+        teaser_studio.process_document(s, doc, user)
+    s.commit()
+    return back(f"{I}/targets/{target_id}/teaser-studio#studio-documents",
+                "资料类型已确认。" if get_lang(request) == "zh" else "Document type confirmed.")
 
 
 @router.post("/targets/{target_id}/teaser-studio/transcribe")

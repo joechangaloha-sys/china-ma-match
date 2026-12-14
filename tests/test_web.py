@@ -1,4 +1,6 @@
 import re
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -268,6 +270,7 @@ def test_studio_processes_batch_then_generates_both_drafts(app, db_url, monkeypa
     assert dm.post(process.format(blocked.id), headers=header).json()["status"] == "error"
     assert dm.post(process.format(statement.id), headers=header).json() == {
         "status": "processed", "count": 2, "message": "Processed",
+        "kind": "Financial statements, last 3 years",
     }
     assert dm.post(process.format(statement.id), headers=header).json()["count"] == 0
     assert client(app, SELLER).post(process.format(statement.id), headers=header).status_code == 403
@@ -297,6 +300,59 @@ def test_studio_processes_batch_then_generates_both_drafts(app, db_url, monkeypa
         assert "-institutional.pdf" in exported.headers["content-disposition"]
         assert exported.content.startswith(b"%PDF-")
         assert client(app, SELLER).get(extended).status_code == 403
+
+
+def test_studio_mixed_upload_and_later_append_keep_reviewed_years(app, db_url):
+    dm = client(app, DM)
+    mandate = dm.post("/zh/internal/targets", data={"code_name": "混合批次测试", "legal_name": "虚构测试公司"},
+                      follow_redirects=False).headers["location"]
+    target_id = int(mandate.rsplit("/", 1)[-1])
+    studio = mandate + "/teaser-studio"
+    fixture = Path(__file__).resolve().parents[1] / "demo_packages/project-orchid"
+    upload = mandate + "/documents/batch"
+    processing = {"Accept": "application/json"}
+    batch = {"studio": "true", "kind": "auto", "process_new": "true"}
+    names = ("A100000-2025.pdf", "三年财务报表.xlsx", "营业执照及股权说明.docx")
+    unknown = "访谈纪要.txt"
+    response = dm.post(upload, data=batch, follow_redirects=False, files=[
+        *[("files", (name, (fixture / name).read_bytes(), "application/octet-stream")) for name in names],
+        ("files", (unknown, "2025年客户访谈\n单位：万元\n营业收入 999".encode(), "text/plain")),
+    ])
+    ids = parse_qs(urlsplit(response.headers["location"]).query)["batch"][0].split(",")
+    assert len(ids) == 4
+    assert [_get(db_url, Document, id=int(ident)).kind for ident in ids] == ["auto"] * 4
+    assert all(dm.get("/zh/internal/documents/" + ident).status_code == 423 for ident in ids)
+    assert [dm.post(f"{studio}/documents/{ident}/process", headers=processing).json()["status"] for ident in ids] == [
+        "processed", "processed", "reference", "unclassified",
+    ]
+    assert [_get(db_url, Document, id=int(ident)).kind for ident in ids] == [
+        "tax", "financials", "ownership", "auto",
+    ]
+    with db.session_scope(db_url) as check:
+        target = check.get(Target, target_id)
+        initial = next(row for row in target.fields
+                       if row.document_id == int(ids[0]) and row.period == "2025" and row.field == "revenue")
+        assert initial.value == 126
+        assert all(row.document_id not in {int(ids[2]), int(ids[3])} for row in target.fields)
+        reviewed_id = initial.id
+    dm.post(f"/zh/internal/fields/{reviewed_id}/review", data={"decision": "confirm", "studio": "true"})
+    appended_name = "A100000-2023.pdf"
+    later = dm.post(upload, data=batch, follow_redirects=False, files=[
+        ("files", (appended_name, (fixture / appended_name).read_bytes(), "application/pdf")),
+    ])
+    appended_id = parse_qs(urlsplit(later.headers["location"]).query)["batch"][0]
+    assert appended_id not in ids
+    assert dm.post(f"{studio}/documents/{appended_id}/process", headers=processing).json()["status"] == "processed"
+    assert dm.post(f"{studio}/documents/{ids[-1]}/classify", data={"kind": "other"}).status_code == 200
+    assert dm.post(f"{studio}/documents/{ids[0]}/classify", data={"kind": "other"}).status_code == 409
+    with db.session_scope(db_url) as check:
+        target = check.get(Target, target_id)
+        assert target.financials == {"2025": {"revenue": 126}}
+        assert len(target.documents) == 5
+        assert any(row.document_id == int(appended_id) and row.period == "2023" and row.value == 96
+                   and row.page == 1 and row.status == "proposed" and row.quote for row in target.fields)
+    assert "上传与追加资料" in dm.get(studio).text
+    assert "Upload and add documents" in dm.get(studio.replace("/zh/", "/en/")).text
 
 
 def test_seller_saves_questionnaire(app, db_url):

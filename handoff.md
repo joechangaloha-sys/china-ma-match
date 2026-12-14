@@ -24,6 +24,14 @@ separate fiscal-year proposals with local units and page-level evidence. Confirm
 the existing review workflow to preserve other years. Full regression: 259 passed.
 [PR #40](https://github.com/joechangaloha-sys/china-ma-match/pull/40).
 
+## Teaser Studio layout and mixed uploads
+
+The Studio groups documents, financial review, follow-up questions and draft export in a responsive bilingual
+layout. A batch can mix financial, tax and corporate evidence. The browser processes only newly uploaded files
+through the existing quarantine and local scanner. Content-based classification sends known statements and tax
+forms to the rules parser and lets the analyst classify uncertain files. Later batches preserve prior reviews,
+and qualitative disclosures still require manual verification. The change is isolated to the Studio branch.
+
 ## Three-year institutional teaser and source-backed company profile
 
 Institutional PDFs can carry a three-year confirmed financial table and an anonymised operating

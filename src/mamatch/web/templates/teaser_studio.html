@@ -1,54 +1,111 @@
 {% extends "base.html" %}
 {% block title %}{{ T('智能项目简介构建工作台','Intelligent Teaser Construction Studio') }}{% endblock %}
+{% block page_class %} studio-page{% endblock %}
+{% block page_assets %}
+<link rel="stylesheet" href="/static/teaser-studio.css?v=mixed-1">
+<script src="/static/teaser-studio.js?v=mixed-1" defer></script>
+{% endblock %}
 {% block body %}
-<header>
-  <p class="eyebrow">Easy Deal · {{ T('项目负责人工作台','Deal-manager workspace') }}</p>
+<div class="studio-workspace">
+<header class="studio-hero">
+  <a class="studio-back" href="{{ P }}{{ I }}/targets/{{ t.id }}">← {{ T('返回委托项目','Back to mandate') }}</a>
   <h1>{{ T('智能项目简介构建工作台','Intelligent Teaser Construction Studio') }}</h1>
-  <p class="sub">{{ t.code_name }} · {{ T('从隔离资料、逐页证据到匿名项目简介','From quarantined documents and page evidence to an anonymised teaser') }}</p>
+  <p class="studio-project">{{ t.code_name }}</p>
+  <dl class="studio-counts">
+    <div><dt>{{ T('来源文件','Source documents') }}</dt><dd>{{ analysis.documents }}</dd></div>
+    <div><dt>{{ T('待复核数值','Figures to review') }}</dt><dd>{{ analysis.proposed }}</dd></div>
+    <div><dt>{{ T('已确认数值','Confirmed figures') }}</dt><dd>{{ analysis.confirmed }}</dd></div>
+    <div><dt>{{ T('差异待核','Discrepancies') }}</dt><dd>{{ analysis.inconsistencies|length }}</dd></div>
+  </dl>
 </header>
-<p class="panel small">{{ T('所有提取均在本地完成。系统不会补造缺失数据；仅经项目负责人确认的数值可进入项目简介。项目简介不会自动发布。','All extraction runs locally. Missing data is never fabricated; only deal-manager-confirmed figures can enter a teaser. A teaser is never published automatically.') }}</p>
+<nav class="studio-nav" aria-label="{{ T('工作台导航','Studio navigation') }}">
+  <a href="#studio-documents">{{ T('资料上传','Documents') }}</a>
+  <a href="#studio-reconciliation">{{ T('财务复核','Financial review') }}</a>
+  <a href="#studio-questions">{{ T('待补事项','Open questions') }}</a>
+  <a href="#studio-export">{{ T('草稿与导出','Drafts and export') }}</a>
+</nav>
 
-<div class="stats">
-  <div class="stat"><b>{{ analysis.documents }}</b><span>{{ T('来源文件','source documents') }}</span></div>
-  <div class="stat"><b>{{ analysis.proposed }}</b><span>{{ T('待复核数值','figures to review') }}</span></div>
-  <div class="stat"><b>{{ analysis.confirmed }}</b><span>{{ T('已确认数值','confirmed figures') }}</span></div>
-  <div class="stat"><b>{{ analysis.inconsistencies|length }}</b><span>{{ T('不一致项','inconsistencies') }}</span></div>
-</div>
-
-<section class="panel">
-  <h2>1. {{ T('提取与归集','Extract and assemble') }}</h2>
-  <p>{{ T('支持A100000及附表、财务报表，以及PDF、Excel、Word和扫描件。未通过安全扫描的文件不会被处理。','Supports A100000 and schedules, financial statements, PDF, Excel, Word and scanned documents. Files that have not passed malware scanning are not processed.') }}</p>
-  <p class="small">{{ T('如文件设有打开密码，请由获授权人员在本地另存无密码副本，再上传接受安全检查。请勿在工作台输入文件密码。','For a password-protected document, have an authorised holder save an unlocked copy locally and upload it for scanning. Keep document passwords out of the studio.') }}</p>
-  <form method="post" action="{{ P }}{{ I }}/targets/{{ t.id }}/documents/batch" enctype="multipart/form-data" class="inline">
+<section class="studio-card" id="studio-documents">
+  <h2>{{ T('上传与追加资料','Upload and add documents') }}</h2>
+  <p class="studio-intro">{{ T('纳税申报表、财务报表及其他资料可混合上传。您可随时追加文件，既有复核记录会保留。','Upload tax returns, statements and other sources together. Add files later and keep previous reviews.') }}</p>
+  <form method="post" action="{{ P }}{{ I }}/targets/{{ t.id }}/documents/batch" enctype="multipart/form-data"
+        class="studio-upload" data-studio-upload
+        data-invalid="{{ T('每批最多 50 份文件，合计不超过 20 MB。','Choose at most 50 files and 20 MB total per batch.') }}">
     <input type="hidden" name="studio" value="true">
-    <label>{{ T('资料类型','Document type') }} <select name="kind">{% for key, label in CHECKLIST.items() %}<option value="{{ key }}">{{ L(label) }}</option>{% endfor %}</select></label>
-    <label>{{ T('选择资料','Choose files') }} <input type="file" name="files" multiple required accept=".pdf,.xlsx,.docx,.csv,.txt,.jpg,.jpeg,.png"></label>
-    <button>{{ T('批量上传至隔离区','Upload batch to quarantine') }}</button>
+    <input type="hidden" name="process_new" value="true">
+    <div class="studio-drop" data-drop>
+      <label for="studio-files" class="studio-picker">{{ T('选择资料文件','Choose documents') }}</label>
+      <input id="studio-files" type="file" name="files" multiple required
+             accept=".pdf,.xlsx,.docx,.csv,.txt,.jpg,.jpeg,.png" aria-describedby="studio-formats">
+      <p id="studio-formats">{{ T('可拖入 PDF、Excel、Word、CSV、文本或扫描件。每批最多 50 份，合计 20 MB。','Drop PDFs, Excel, Word, CSV, text or scans. Up to 50 files and 20 MB total per batch.') }}</p>
+      <ul data-selected-files class="studio-selected" hidden></ul>
+      <p data-upload-error role="alert" hidden></p>
+    </div>
+    <div class="studio-upload-actions">
+      <button type="submit">{{ T('上传并识别','Upload and identify') }}</button>
+      <details>
+        <summary>{{ T('手动指定类型','Set a document type') }}</summary>
+        <label>{{ T('本批资料类型','Document type for this batch') }}
+          <select name="kind">
+            <option value="{{ auto_kind }}">{{ T('自动识别（混合批次）','Detect automatically (mixed batch)') }}</option>
+            {% for key, label in CHECKLIST.items() if key != auto_kind %}<option value="{{ key }}">{{ L(label) }}</option>{% endfor %}
+          </select>
+        </label>
+      </details>
+    </div>
   </form>
+  <p class="studio-note">{{ T('文件先经隔离和本地安全扫描，再识别和提取。加密文件需要由获授权人员在本地另存为无密码副本。','Files are quarantined and scanned locally before classification and extraction. An authorised holder must save an unlocked copy of any encrypted file locally.') }}</p>
   {% if t.documents %}
-  <div id="studio-processing" data-failure="{{ T('处理已中断。请刷新后重试未完成的文件。','Processing stopped. Refresh the page to retry remaining files.') }}">
-    <p>{{ T('可逐份处理，也可批量扫描并提取。批量处理期间请保持此页面开启。','Process files individually or scan and extract the batch. Keep this page open during batch processing.') }}</p>
-    <button type="button" class="ghost" data-process-all hidden>{{ T('批量扫描并提取','Scan and extract batch') }}</button>
-    <div data-process-progress role="status" aria-live="polite"></div>
-    <p><a data-review-results hidden href="{{ P }}{{ I }}/targets/{{ t.id }}/teaser-studio#studio-reconciliation">{{ T('刷新并查看提取结果','Refresh and review results') }} →</a></p>
-    <ul>
+  <div id="studio-processing" class="studio-documents"
+       data-failure="{{ T('处理已中断。可重试尚未完成的文件。','Processing stopped. Retry the remaining files.') }}"
+       data-progress="{{ T('正在处理 {done} / {total} 份文件','Processing {done} of {total} files') }}">
+    <div class="studio-row-heading">
+      <h3>{{ T('项目资料','Project documents') }}</h3>
+      <button type="button" class="ghost" data-process-all hidden>{{ T('处理待扫描文件','Process pending files') }}</button>
+    </div>
+    <p data-process-progress role="status" aria-live="polite" class="studio-progress"></p>
+    <a data-review-results hidden href="{{ P }}{{ I }}/targets/{{ t.id }}/teaser-studio#studio-reconciliation">{{ T('查看提取结果','View extracted figures') }} →</a>
+    <ul class="studio-document-list">
       {% for doc in t.documents %}
-      <li>
-        <span>{{ doc.filename }}</span>
-        <span data-document-result>{{ L(UPLOAD_STATUS[doc.security_status]) }}</span>
+      {% set cleared = doc.id in analysis.usable_ids %}
+      <li data-document-row>
+        <div class="studio-file">
+          {% if cleared %}<a href="{{ P }}{{ I }}/documents/{{ doc.id }}">{{ doc.filename }}</a>{% else %}<span>{{ doc.filename }}</span>{% endif %}
+          <small data-document-kind>{{ L(CHECKLIST[doc.kind]) }}</small>
+        </div>
+        <span class="studio-status" data-document-result>
+          {% if cleared and doc.kind == auto_kind %}{{ T('类型待确认','Type needs review') }}
+          {% elif cleared and doc.kind in profile_source_kinds %}{{ T('可供业务资料核验','Ready for profile review') }}
+          {% elif cleared and doc.id in extracted_ids %}{{ T('已提取','Extracted') }}
+          {% elif cleared %}{{ T('已通过扫描','Scan cleared') }}
+          {% else %}{{ L(UPLOAD_STATUS.get(doc.security_status, UPLOAD_STATUS.quarantined)) }}{% endif %}
+        </span>
         {% if doc.security_status != 'infected' %}
-        <form method="post" class="inline" data-process-document action="{{ P }}{{ I }}/targets/{{ t.id }}/teaser-studio/documents/{{ doc.id }}/process">
-          <button class="ghost">{{ T('扫描并提取','Scan and extract') }}</button>
+        <form method="post" class="studio-file-action" data-process-document="{{ doc.id }}"
+              {% if not cleared %}data-pending{% endif %}
+              action="{{ P }}{{ I }}/targets/{{ t.id }}/teaser-studio/documents/{{ doc.id }}/process">
+          <button class="ghost">{{ T('扫描并提取','Scan and extract') if not cleared else T('重新处理','Process again') }}</button>
+        </form>
+        {% endif %}
+        {% if doc.kind == auto_kind %}
+        <form method="post" class="studio-classification" data-classification {% if not cleared %}hidden{% endif %}
+              action="{{ P }}{{ I }}/targets/{{ t.id }}/teaser-studio/documents/{{ doc.id }}/classify">
+          <label>{{ T('无法自动识别时，请选择类型','Choose a type if detection is inconclusive') }}
+            <select name="kind" required>
+              <option value="">{{ T('选择类型','Choose a type') }}</option>
+              {% for key, label in CHECKLIST.items() if key != auto_kind %}<option value="{{ key }}">{{ L(label) }}</option>{% endfor %}
+            </select>
+          </label>
+          <button class="ghost">{{ T('确认类型','Confirm type') }}</button>
         </form>
         {% endif %}
       </li>
       {% endfor %}
     </ul>
   </div>
-  <script src="/static/teaser-studio.js" defer></script>
   {% endif %}
   {% if sources %}
-  <details>
+  <details class="studio-disclosure">
     <summary>{{ T('手工录入手写或识别不清的数值','Transcribe a handwritten or unclear amount') }}</summary>
     <form class="grid" method="post" action="{{ P }}{{ I }}/targets/{{ t.id }}/teaser-studio/transcribe">
       <label>{{ T('原始文件','Source document') }}<select name="document_id" required>{% for doc in sources %}<option value="{{ doc.id }}">{{ doc.filename }}</option>{% endfor %}</select></label>
@@ -64,14 +121,15 @@
   {% endif %}
 </section>
 
-<section class="panel" id="studio-reconciliation">
-  <h2>2. {{ T('三年财务信息核对','Three-year financial reconciliation') }}</h2>
+<section class="studio-card" id="studio-reconciliation">
+  <h2>{{ T('三年财务复核','Three-year financial review') }}</h2>
   {% if analysis.reconciled %}
-  <div class="tbl" tabindex="0"><table class="small">
+  <p class="studio-intro">{{ T('逐项核对提取值、原件及页码。仅已确认数值可用于草稿。','Check figures against the original file and page. Only confirmed figures feed the draft.') }}</p>
+  <div class="tbl studio-financials" tabindex="0" role="region" aria-label="{{ T('财务复核表','Financial review table') }}"><table class="small">
     <tr><th>{{ T('年度','Year') }}</th><th>{{ T('科目','Metric') }}</th><th class="num">{{ T('人民币百万元','RMB m') }}</th><th>{{ T('状态','Status') }}</th><th>{{ T('原始资料、页码、原文及置信度','Document, page, source text and confidence') }}</th></tr>
     {% for row in analysis.reconciled %}
-    <tr><td>{{ row.period }}</td><td>{{ L(row.label) }}{% if row.conflict %} <span class="pill high">{{ T('不一致','conflict') }}</span>{% endif %}</td><td class="num">{{ '%g'|format(row.value) }}</td><td>{{ row.status }}</td>
-      <td>{% for source in row.sources %}<div>
+    <tr><td>{{ row.period }}</td><td>{{ L(row.label) }}{% if row.conflict %} <span class="pill high">{{ T('不一致','conflict') }}</span>{% endif %}</td><td class="num">{{ '%g'|format(row.value) }}</td><td><span class="studio-status">{{ T('已确认','Confirmed') if row.status == 'confirmed' else T('待复核','To review') }}</span></td>
+      <td><details {% if row.status != 'confirmed' or row.conflict %}open{% endif %}><summary>{{ T('查看来源','View sources') }} ({{ row.sources|length }})</summary>{% for source in row.sources %}<div class="studio-source">
         <b>{{ source.document }}</b>{% if source.page %} · {{ T('页','Page') }} {{ source.page }}{% endif %} · {{ '%.0f'|format(source.confidence*100) }}% · {{ '%g'|format(source.value) }}<br><code>{{ source.quote }}</code>
         {% if source.status == 'proposed' %}
         <form method="post" class="inline" action="{{ P }}{{ I }}/fields/{{ source.id }}/review">
@@ -80,24 +138,24 @@
           <button class="ghost" name="decision" value="reject">{{ T('驳回此数值','Reject this figure') }}</button>
         </form>
         {% endif %}
-      </div>{% endfor %}</td></tr>
+      </div>{% endfor %}</details></td></tr>
     {% endfor %}
   </table></div>
   {% else %}<p class="empty">{{ T('尚无提取结果。','No extraction results yet.') }}</p>{% endif %}
   <p><a href="{{ P }}{{ I }}/targets/{{ t.id }}#documents">{{ T('逐项确认或驳回提取数值','Confirm or reject extracted figures individually') }} →</a></p>
 </section>
 
-<section class="panel">
-  <h2>3. {{ T('缺失信息、异常及后续问题','Missing information, anomalies and follow-up questions') }}</h2>
-  {% if analysis.questions %}<ol>{% for q in analysis.questions %}<li><span class="pill {{ 'high' if q.severity == 'high' else 'medium' }}">{{ q.severity }}</span> {{ q.zh if lang == 'zh' else q.en }}</li>{% endfor %}</ol>
+<section class="studio-card" id="studio-questions">
+  <h2>{{ T('缺失信息、异常及后续问题','Missing information, anomalies and follow-up questions') }}</h2>
+  {% if analysis.questions %}<ol>{% for q in analysis.questions %}<li><span class="pill {{ 'high' if q.severity == 'high' else 'medium' }}">{{ T('优先','Priority') if q.severity == 'high' else T('待补','Follow-up') }}</span> {{ q.zh if lang == 'zh' else q.en }}</li>{% endfor %}</ol>
   {% else %}<p>{{ T('当前归集结果未触发自动问题；仍须由项目负责人完成专业判断。','No automated questions were triggered; professional deal-manager judgement is still required.') }}</p>{% endif %}
 </section>
 
-<section class="panel">
-  <h2>4. {{ T('生成及导出匿名项目简介','Draft and export anonymised teaser') }}</h2>
-  <p>{{ T('生成前必须确认最近年度营业收入和净利润。系统沿用现有匿名化及再识别检查；生成后仍须完成证据审核、项目负责人批准及卖方确认。','Latest-year revenue and net profit must be confirmed first. Existing anonymisation and re-identification checks apply; evidence review, deal-manager approval and seller confirmation remain mandatory.') }}</p>
+<section class="studio-card" id="studio-export">
+  <h2>{{ T('生成及导出匿名项目简介','Draft and export anonymised teaser') }}</h2>
+  <p>{{ T('先确认最近年度营业收入和净利润。草稿不会自动发布，仍须通过匿名检查、证据审核与卖方确认。','Confirm latest-year revenue and net profit first. Drafts are never published automatically and require anonymisation checks, evidence review and seller confirmation.') }}</p>
   {% set profile = (t.disclosures or {}).get('teaser_profile', {}) %}
-  <details id="teaser-profile" {{ 'open' if profile else '' }}>
+  <details id="teaser-profile" class="studio-disclosure" {{ 'open' if msg and ('简介资料已保存' in msg or 'Profile saved' in msg) else '' }}>
     <summary>{{ T('编辑机构版业务与债务资料','Edit business and debt disclosures') }}</summary>
     <p>{{ T('仅录入已核实、可匿名披露的资料。营业执照及股权说明仅供核验；请勿填写名称、注册编号、地址或精确私有金额。空白不披露。','Enter verified information suitable for anonymised disclosure. Use the licence and ownership documents as evidence. Omit names, registration numbers, addresses and exact private amounts. Blank items are omitted.') }}</p>
     <form method="post" class="grid" action="{{ P }}{{ I }}/targets/{{ t.id }}/teaser-studio/profile">
@@ -150,8 +208,8 @@
     <form method="post" action="{{ P }}{{ I }}/targets/{{ t.id }}/teaser-studio/draft"><input type="hidden" name="language" value="zh"><button>{{ T('生成中文草稿','Draft Chinese teaser') }}</button></form>
     <form method="post" action="{{ P }}{{ I }}/targets/{{ t.id }}/teaser-studio/draft"><input type="hidden" name="language" value="en"><button class="ghost">{{ T('生成英文草稿','Draft English teaser') }}</button></form>
   </div>
-  {% for artifact in t.teasers[:6] %}
-  <article class="teaser"><p class="small muted">{{ artifact.language|upper }} · v{{ artifact.version }} · {{ artifact.generated_by }}</p><h3>{{ artifact.body.headline }}</h3><p>{{ artifact.body.summary }}</p>
+  {% macro draft_card(artifact) %}
+  <article class="teaser"><p class="small muted">{{ T('中文稿','Chinese draft') if artifact.language == 'zh' else T('英文稿','English draft') }} · {{ T('版本','Version') }} {{ artifact.version }}</p><h3>{{ artifact.body.headline }}</h3><p>{{ artifact.body.summary }}</p>
     <div class="actions">
       <a href="{{ P }}{{ I }}/teasers/{{ artifact.id }}/pdf?preview=true" target="_blank" rel="noopener">{{ T('预览简版','Preview brief') }}</a>
       <a class="button ghost" href="{{ P }}{{ I }}/teasers/{{ artifact.id }}/pdf">{{ T('导出简版','Export brief') }}</a>
@@ -160,7 +218,14 @@
       <a href="{{ P }}{{ I }}/review/teaser/{{ artifact.id }}">{{ T('审核证据及版本','Review evidence and version') }}</a>
     </div>
   </article>
-  {% endfor %}
+  {% endmacro %}
+  {% for artifact in t.teasers[:2] %}{{ draft_card(artifact) }}{% endfor %}
+  {% if t.teasers|length > 2 %}
+  <details class="studio-disclosure">
+    <summary>{{ T('查看较早版本','View earlier drafts') }} ({{ t.teasers|length - 2 }})</summary>
+    {% for artifact in t.teasers[2:] %}{{ draft_card(artifact) }}{% endfor %}
+  </details>
+  {% endif %}
 </section>
-<p><a href="{{ P }}{{ I }}/targets/{{ t.id }}">← {{ T('返回委托项目','Back to mandate') }}</a></p>
+</div>
 {% endblock %}

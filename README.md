@@ -10,8 +10,10 @@ Background research and design notes are kept privately, outside this repository
 ## Intelligent Teaser Construction Studio (14 Dec 2026)
 
 Deal managers can open `/zh/internal/targets/{id}/teaser-studio` or the matching English route after signing in.
-The studio batch-uploads up to 50 files into the existing quarantine, processes security-cleared PDF, XLSX, DOCX,
-CSV/TXT and Chinese scanned images locally, and extracts three years of financial and corporate-income-tax data.
+The studio accepts mixed batches of up to 50 files and 20 MB total and lets managers add more files to the same
+mandate later. The workspace scans each new file in quarantine, identifies supported document types from cleared
+content and flags uncertain types for review. It processes security-cleared PDF, XLSX, DOCX, CSV/TXT and Chinese
+scanned images locally and extracts financial and corporate-income-tax data.
 A100000 concepts remain distinct: accounting profit (利润总额), net profit (净利润), taxable income
 (应纳税所得额) and corporate income tax (应纳所得税额). Every proposed figure retains its document, page,
 source text, extraction method and confidence. Cross-document conflicts, gaps and tax reconciliations generate

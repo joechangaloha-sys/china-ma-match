@@ -2,12 +2,18 @@
 
 ## Scope and control model
 
-In a mandate's Teaser Studio, upload the documents, then select **Scan and extract batch**. The workspace
-processes files sequentially, one request at a time, as long as the page stays open. Each completed file
-keeps its results if the browser closes. Rerun the batch to continue. Previously cleared files keep their
-scan state and duplicate extraction results are skipped. A failed scan leaves that document unavailable.
+In a mandate's Teaser Studio, choose or drop a mixed set of up to 50 files and 20 MB total and select
+**Upload and identify**. The browser queues only the new files for scanning and local processing, one at a
+time. You can add another batch to the same mandate later. Each completed file keeps its results if the
+browser closes. Use **Process pending files** to resume. Without JavaScript, use the individual scan buttons.
+Previously cleared files keep their scan state and duplicate extraction results are skipped.
 
-Refresh the results, confirm or reject individual source figures, and select **Draft both editions**.
+Automatic classification uses text and OCR after local malware clearance. It identifies supported tax forms,
+financial statements and recognisable licence, ownership and payroll material. Review an inconclusive type
+manually in the document list. For licences, ownership and other qualitative evidence, record verified
+anonymous disclosures in the profile editor. A failed scan leaves that document unavailable.
+
+Select **View extracted figures**, confirm or reject individual source figures and select **Draft both editions**.
 The latest source year needs confirmed revenue and net profit. Repeating the action with identical
 inputs reuses the latest draft in each language. Each saved draft offers two PDF previews and downloads: a brief and an institutional edition.
 The institutional edition separates the investment, financial and business overview from the
