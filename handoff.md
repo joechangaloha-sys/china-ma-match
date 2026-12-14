@@ -17,6 +17,13 @@ teaser facts, including sector, province, financial bands and transaction type. 
 use separators supported by their PDF fonts. The Linux acceptance run uses the committed
 exporter for both fictional companies and checks the four outputs in Poppler.
 
+## Multiple fiscal years from one tax upload
+
+Combined annual tax returns and explicitly headed year-comparison columns now produce
+separate fiscal-year proposals with local units and page-level evidence. Confirmation uses
+the existing review workflow to preserve other years. Full regression: 259 passed.
+[PR #40](https://github.com/joechangaloha-sys/china-ma-match/pull/40).
+
 ## Three-year institutional teaser and source-backed company profile
 
 Institutional PDFs can carry a three-year confirmed financial table and an anonymised operating

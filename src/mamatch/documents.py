@@ -307,8 +307,9 @@ def _doc_unit(text: str) -> str:
 def extract_rules(doc: Document) -> list[dict]:
     """Label + year-column heuristics for simple statements and CSV exports."""
     text = doc.text or ""
-    if re.search(r"(?<![A-Z0-9])A(?:100000|105000)(?![A-Z0-9])", unicodedata.normalize("NFKC", text), re.I):
-        return _extract_tax_form(text)
+    if doc.kind == "tax" or re.search(r"(?<![A-Z0-9])A(?:100000|105000)(?![A-Z0-9])",
+                                      unicodedata.normalize("NFKC", text), re.I):
+        return _extract_tax_form(text, implicit_form=doc.kind == "tax")
     unit = _doc_unit(text)
     out, page, cols, page_confidence, current_year = [], 1, [], 1.0, years()[-1]
     for line in text.splitlines():
@@ -364,54 +365,145 @@ _TAX_LABELS = {
 _TAX_ROW = re.compile(
     r"^(?:\d{1,3}[.、\s]+)?(?:[一二三四五六七八九十]+、)?(?:加[:：]|减[:：]|其中[:：])?\s*"
     r"(" + "|".join(sorted(_TAX_LABELS, key=len, reverse=True)) + r")"
-    r"\s*(?:\(.*?\))?\s*[:：]?\s+(-?[\d,]+(?:\.\d+)?|\([\d,]+(?:\.\d+)?\))"
-    r"\s*(百万元|万元|千元|元)?\s*$"
+    r"\s*(?:\(.*?\))?\s*[:：]?(?:\s+|(?=\|))(.+)$"
 )
+_TAX_AMOUNT = re.compile(r"(-?[\d,]+(?:\.\d+)?|\([\d,]+(?:\.\d+)?\))\s*(百万元|万元|千元|元)?")
+_TAX_FORM = re.compile(
+    r"^(?:(?:20\d{2}\s*年度\s*)?(?:附表|表)?\s*([AB]\d{6})(?!\d)"
+    r"|(?:20\d{2}\s*年度\s*)?(?:中华人民共和国)?"
+    r"(?:企业所得税.*申报(?:主表|表)|纳税调整项目明细表).*?([AB]\d{6})(?!\d))", re.I
+)
+_TAX_PERIOD_LINE = re.compile(r"(?:(?:申报年度|所属年度|纳税年度|税款所属期(?:间)?)\s*[:：]?\s*"
+                              r"(20\d{2})\s*(?:年度|年)?|(20\d{2})\s*年(?:度)?)$")
+_TAX_DATE_RANGE = re.compile(r"^自?\s*20\d{2}(?:[-/.]\d{1,2}[-/.]\d{1,2}|年\d{1,2}月\d{1,2}日)"
+                             r"\s*(?:至|到|—|~)\s*20\d{2}"
+                             r"(?:[-/.]\d{1,2}[-/.]\d{1,2}|年\d{1,2}月\d{1,2}日)$")
+_TAX_PERIOD_LABEL = re.compile(r"^税款所属期(?:间)?\s*[:：]?")
+_TAX_UNIT_LINE = re.compile(r"^\s*\(?(?:金额单位|计量单位|单位)\s*[:：]?\s*"
+                            r"(?:人民币\s*)?(百万元|万元|千元|元)\s*\)?"
+                            r"(?:\s*\(列至角分\))?"
+                            r"(?:\s*币种\s*[:：]?\s*人民币)?\s*$")
+_TAX_YEAR_CELL = re.compile(r"(20\d{2})\s*(?:年度|年)?$")
+_TAX_PAGE = re.compile(r"\[page (\d+)(?: confidence=([0-9.]+) source=[\w-]+)?\]")
 
 
-def _extract_tax_form(text):
-    """Accept explicit annual labels and amounts. Ambiguous table rows need review."""
-    normalized = unicodedata.normalize("NFKC", text)
-    years_found = set(re.findall(r"(20\d{2})\s*年度", normalized))
-    for line in normalized.splitlines():
-        if "税款所属" in line:
-            years_found.update(re.findall(r"(20\d{2})\s*(?:年|[-/])", line))
-    period = next(iter(years_found)) if len(years_found) == 1 else None
-    if not period:
-        return []
-    unit = _doc_unit(normalized)
-    rows, page, confidence, schedule_columns = [], 1, .72, False
-    for original in text.splitlines():
-        line = unicodedata.normalize("NFKC", original).strip()
-        if marker := re.fullmatch(r"\[page (\d+)(?: confidence=([0-9.]+) source=[\w-]+)?\]", line):
-            page, confidence = int(marker[1]), min(float(marker[2] or 1), .72)
-            schedule_columns = False
-            continue
-        if re.search(r"账载金额\s+税收金额\s+调增金额\s+调减金额", line):
-            schedule_columns = True
-            continue
-        if schedule_columns and unit and (total := re.fullmatch(
-            r"(?:\d{1,3}\s+)?合计(?:\([^)]*\))?\s+\*\s+\*\s+(\d[\d,]*(?:\.\d+)?)\s+(\d[\d,]*(?:\.\d+)?)", line
-        )):
-            fields = ("tax_adjustment_increase", "tax_adjustment_decrease")
-            for field, amount in zip(fields, total.groups()):
-                value = float(amount.replace(",", ""))
-                if math.isfinite(value):
-                    rows.append({"period": period, "field": field, "value": _to_rmb_m(value, unit),
-                                 "unit_in_source": unit, "page": page, "quote": original.strip()[:300],
-                                 "confidence": confidence})
-            continue
-        # OCR sometimes removes the space between a label and the single amount.
-        line = re.sub(r"(?<=[额入润得])(?=[-\d(])", " ", line)
-        match = _TAX_ROW.fullmatch(line)
-        if not match or not (amount_unit := match[3] or unit):
-            continue
-        amount = match[2].replace(",", "")
-        value = -float(amount[1:-1]) if amount.startswith("(") else float(amount)
+def _tax_periods(line, awaiting_period=False):
+    if match := _TAX_PERIOD_LINE.fullmatch(line):
+        return (match[1] or match[2],)
+    if _TAX_PERIOD_LABEL.match(line) or (awaiting_period and _TAX_DATE_RANGE.fullmatch(line)):
+        return tuple(dict.fromkeys(_YEAR.findall(line)))
+    return ()
+
+
+def _tax_year_columns(line):
+    line = line.strip("| ")
+    cells = (re.split(r"\s*[|\t]\s*", line) if "|" in line or "\t" in line
+             else re.split(r"\s+", re.sub(r"(20\d{2})\s+(年(?:度)?)", r"\1\2", line)))
+    if cells and cells[0] == "行次":
+        cells = cells[1:]
+    if not cells or cells[0] not in ("项目", "科目", "年度", "金额"):
+        return ()
+    years = [_TAX_YEAR_CELL.fullmatch(cell) for cell in cells[1:]]
+    if len(years) >= 2 and all(years) and len({match[1] for match in years}) == len(years):
+        return tuple(match[1] for match in years)
+    return ()
+
+
+def _tax_amounts(text, count):
+    # Preserve explicit empty cells instead of shifting their neighbour into the wrong year.
+    if "|" in text or "\t" in text:
+        cells = re.split(r"[|\t]", text.removeprefix("|"))
+        if text.endswith("|"):
+            cells.pop()
+        return [_TAX_AMOUNT.fullmatch(cell.strip()) for cell in cells] if len(cells) == count else []
+    if count == 1:
+        return [_TAX_AMOUNT.fullmatch(text)]
+    matches = list(_TAX_AMOUNT.finditer(text))
+    if (len(matches) == count and not text[:matches[0].start()].strip()
+            and not text[matches[-1].end():].strip()
+            and all(text[left.end():right.start()].isspace() for left, right in zip(matches, matches[1:]))):
+        return matches
+    return []
+
+
+def _extract_tax_form(text, *, implicit_form=False):
+    """Extract separate annual returns or columns headed by distinct fiscal years."""
+    rows, page, confidence = [], 1, .72
+    has_heading = any(_TAX_FORM.match(unicodedata.normalize("NFKC", line).strip()) for line in text.splitlines())
+    active, period, unit, columns, schedule_columns = implicit_form and not has_heading, None, "", (), False
+    leading_period, leading_unit, awaiting_period = None, "", False
+
+    def add(field, year, value, amount_unit, original):
         if math.isfinite(value):
-            rows.append({"period": period, "field": _TAX_LABELS[match[1]], "value": _to_rmb_m(value, amount_unit),
+            rows.append({"period": year, "field": field, "value": _to_rmb_m(value, amount_unit),
                          "unit_in_source": amount_unit, "page": page, "quote": original.strip()[:300],
                          "confidence": confidence})
+
+    for original in text.splitlines():
+        line = unicodedata.normalize("NFKC", original).strip()
+        if marker := _TAX_PAGE.fullmatch(line):
+            page, confidence = int(marker[1]), min(float(marker[2] or 1), .72)
+            continue
+        if not line:
+            continue
+        if heading := _TAX_FORM.match(line):
+            active = (heading[1] or heading[2]).upper() in {"A100000", "A105000"}
+            heading_year = re.search(r"(20\d{2})\s*年度", line)
+            period = (heading_year[1] if heading_year else leading_period) if active else None
+            unit = leading_unit if active else ""
+            columns, schedule_columns = (), False
+            leading_period, leading_unit, awaiting_period = None, "", False
+            continue
+        if periods := _tax_periods(line, awaiting_period):
+            next_period = periods[0] if len(periods) == 1 else None
+            if period is not None and next_period != period:
+                unit, schedule_columns = "", False
+            period, columns, leading_period = next_period, (), next_period
+            awaiting_period = False
+            if next_period and (specified_unit := _doc_unit(line)):
+                unit = leading_unit = specified_unit
+            continue
+        awaiting_period = bool(_TAX_PERIOD_LABEL.fullmatch(line))
+        if _TAX_PERIOD_LABEL.match(line):
+            period, columns, unit, schedule_columns = None, (), "", False
+            leading_period, leading_unit = None, ""
+            continue
+        if unit_match := _TAX_UNIT_LINE.fullmatch(line):
+            unit = leading_unit = unit_match[1]
+            continue
+        leading_period, leading_unit = None, ""
+        if not active:
+            continue
+        # An unsupported comparison header ends the preceding column association.
+        if new_columns := _tax_year_columns(line):
+            columns, schedule_columns = new_columns, False
+            continue
+        if re.search(r"账载金额\s+税收金额\s+调增金额\s+调减金额", line):
+            columns, schedule_columns = (), True
+            continue
+        if len(_YEAR.findall(line)) >= 2 and re.match(r"(?:行次|项目|科目|年度|金额)\b", line):
+            columns, period = (), None
+            continue
+        if schedule_columns:
+            if period and unit and (total := re.fullmatch(
+                r"(?:\d{1,3}\s+)?合计(?:\([^)]*\))?\s+\*\s+\*\s+(\d[\d,]*(?:\.\d+)?)\s+(\d[\d,]*(?:\.\d+)?)",
+                line,
+            )):
+                for field, amount in zip(("tax_adjustment_increase", "tax_adjustment_decrease"), total.groups()):
+                    add(field, period, float(amount.replace(",", "")), unit, original)
+            continue
+        # OCR sometimes removes the space immediately before an amount.
+        line = re.sub(r"(?<=[额入润得])(?=[-\d(])", " ", line)
+        match = _TAX_ROW.fullmatch(line)
+        row_years = columns or ((period,) if period else ())
+        if not match or not row_years:
+            continue
+        for year, amount_match in zip(row_years, _tax_amounts(match[2], len(row_years))):
+            if not amount_match or not (amount_unit := amount_match[2] or unit):
+                continue
+            amount = amount_match[1].replace(",", "")
+            value = -float(amount[1:-1]) if amount.startswith("(") else float(amount)
+            add(_TAX_LABELS[match[1]], year, value, amount_unit, original)
     return rows
 
 
