@@ -22,8 +22,11 @@ try {
   await page.getByLabel("演示访问密码", { exact: true }).fill("workflow-staging-demo");
   await button("进入演示").click();
   await button("以此身份进入 →").first().click();
-  await page.waitForURL("**/zh/internal");
-  await page.goto(base + "/zh/internal/targets/new");
+  // The redirected GET can arrive before the app finishes committing the demo session.
+  // Navigate to the intended screen after the cookie has been issued.
+  assert((await context.cookies()).some(cookie => cookie.name === "mm_session"));
+  await page.goto(base + "/zh/internal/targets/new", { waitUntil: "domcontentloaded" });
+  await page.locator("#code_name").waitFor();
   await page.locator("#code_name").fill("Project Orchid");
   await page.locator("#legal_name").fill("演示虚构主体兰花设备有限公司");
   await page.locator("#sector").selectOption("machinery");
@@ -86,6 +89,10 @@ try {
   assert(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await mobile.close();
   console.log("Browser passed: upload, three real malware scans, extraction, source review, bilingual drafting, two downloads and mobile layout.");
+} catch (error) {
+  console.error("Failure at", page.url());
+  await page.screenshot({ path: path.join(out, "failure.png") }).catch(() => {});
+  throw error;
 } finally {
   await browser.close();
 }
