@@ -67,7 +67,7 @@ try {
   await page.waitForURL(url => url.pathname.endsWith("/teaser-studio") && url.searchParams.has("msg"));
   await page.locator("article.teaser").last().waitFor();
   assert.equal(await page.locator("article.teaser").count(), 2);
-  const downloads = await page.getByRole("link", { name: "导出 PDF", exact: true }).all();
+  const downloads = await page.locator('article.teaser a[href$="/pdf"]').all();
   assert.equal(downloads.length, 2);
   await shot("06-drafts", downloads[0]);
   const exportedLanguages = [];
