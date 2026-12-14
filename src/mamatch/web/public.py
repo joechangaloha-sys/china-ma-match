@@ -225,10 +225,13 @@ def _signin_response(request, session, user, destination):
         response = RedirectResponse('/mfa/challenge', status_code=303)
         response.delete_cookie(COOKIE)
         response.set_cookie('mm_mfa', token, httponly=True, samesite='strict', secure=request.url.scheme == 'https', max_age=300)
+        session.commit()
         return response
     response = RedirectResponse(destination, status_code=303)
     response.set_cookie(COOKIE, auth.start_session(session, user), httponly=True, samesite='lax',
                         secure=request.url.scheme == 'https', max_age=auth.SESSION_HOURS * 3600)
+    # The browser may follow Location before the request-scoped dependency closes.
+    session.commit()
     return response
 
 

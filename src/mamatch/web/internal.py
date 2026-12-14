@@ -162,6 +162,7 @@ async def target_create(request: Request, user: User = Depends(dm), s: Session =
     s.add(t)
     s.flush()
     auth.log(s, user, "mandate_created", target_id=t.id)
+    s.commit()
     return RedirectResponse(f"{I}/targets/{t.id}", status_code=303)
 
 
@@ -314,7 +315,7 @@ async def doc_upload(target_id: int, kind: str = Form("other"), file: UploadFile
 
 
 @router.post("/targets/{target_id}/documents/batch")
-async def doc_upload_batch(target_id: int, kind: str = Form("other"), files: list[UploadFile] = File(...),
+async def doc_upload_batch(target_id: int, request: Request, kind: str = Form("other"), files: list[UploadFile] = File(...),
                            studio: bool = Form(False), user: User = Depends(dm), s: Session = Depends(get_session)):
     """Batch upload with the same per-file quarantine and validation as a single upload."""
     t = _t(s, target_id)
@@ -330,6 +331,12 @@ async def doc_upload_batch(target_id: int, kind: str = Form("other"), files: lis
         except ValueError as exc:
             errors.append(f"{file.filename}: {exc}")
     auth.log(s, user, "document_batch_upload", target_id=t.id, saved=saved, rejected=len(errors))
+    s.commit()
+    if studio and get_lang(request) == "zh":
+        message = f"{saved} 份文件已进入隔离区，等待安全扫描。"
+        if errors:
+            message += f" {len(errors)} 份未上传，请核对格式与大小。"
+        return back(destination, message)
     message = f"{saved} files quarantined for scanning"
     if errors:
         message += f"; {len(errors)} rejected: " + " | ".join(errors[:3])
@@ -382,6 +389,7 @@ def teaser_studio_process(target_id: int, document_id: int, request: Request, us
         "quarantined": ("文件仍处于隔离状态", "File is still quarantined"),
     }
     message = labels[status][0 if get_lang(request) == "zh" else 1]
+    s.commit()
     if request.headers.get("accept") == "application/json":
         return {"status": status, "count": count, "message": message}
     return back(f"{I}/targets/{target_id}/teaser-studio", message)
@@ -401,6 +409,7 @@ def teaser_studio_transcribe(target_id: int, request: Request, document_id: int 
     except ValueError:
         return back(destination, "请核对资料安全状态、年度、科目、金额、单位、页码及原文。"
                     if get_lang(request) == "zh" else "Check source clearance, year, metric, amount, unit, page and transcription.")
+    s.commit()
     return back(destination, "手工录入数值已提交复核。" if get_lang(request) == "zh" else "Transcribed amount submitted for review.")
 
 
@@ -411,11 +420,12 @@ def teaser_studio_extract(target_id: int, user: User = Depends(dm), s: Session =
     if t.status in ("draft", "documents_requested"):
         t.status = "extraction_review"
     auth.log(s, user, "studio_extraction_run", target_id=t.id, fields=count)
+    s.commit()
     return back(f"{I}/targets/{t.id}/teaser-studio", f"{count} new source-linked figures extracted")
 
 
 @router.post("/targets/{target_id}/teaser-studio/draft")
-def teaser_studio_draft(target_id: int, language: str = Form("zh"), user: User = Depends(dm),
+def teaser_studio_draft(target_id: int, request: Request, language: str = Form("zh"), user: User = Depends(dm),
                         s: Session = Depends(get_session)):
     t = s.scalar(select(Target).where(Target.id == target_id).with_for_update()) or not_found()
     if language not in (*teaser.LANGUAGES, "both"):
@@ -423,11 +433,16 @@ def teaser_studio_draft(target_id: int, language: str = Form("zh"), user: User =
     try:
         artifacts = teaser_studio.draft_bilingual(s, t) if language == "both" else [teaser_studio.draft(s, t, language)]
     except ValueError as exc:
-        return back(f"{I}/targets/{t.id}/teaser-studio", str(exc))
+        s.rollback()
+        return back(f"{I}/targets/{target_id}/teaser-studio",
+                    "请先确认最近年度的营业收入和净利润。" if get_lang(request) == "zh" else str(exc))
     for artifact in artifacts:
         auth.log(s, user, "studio_teaser_draft", target_id=t.id, teaser_id=artifact.id,
                  generated_by=artifact.generated_by)
-    return back(f"{I}/targets/{t.id}/teaser-studio", "Anonymous teaser draft generated from confirmed figures")
+    s.commit()
+    return back(f"{I}/targets/{t.id}/teaser-studio",
+                "已根据确认后的财务数值生成匿名简介草稿。" if get_lang(request) == "zh"
+                else "Anonymous teaser draft generated from confirmed figures")
 
 
 @router.get("/teasers/{teaser_id}/pdf")
@@ -467,6 +482,7 @@ def field_review(field_id: int, decision: str = Form(...), value: str = Form("")
         documents.review(s, f, user, decision == "confirm", corrected)
     except ValueError as exc:
         return back(destination, str(exc))
+    s.commit()
     return back(destination)
 
 
