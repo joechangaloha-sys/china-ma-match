@@ -31,7 +31,16 @@ layout. A batch can mix financial, tax and corporate evidence. The browser proce
 through the existing quarantine and local scanner. Content-based classification sends known statements and tax
 forms to the rules parser and lets the analyst classify uncertain files. Later batches preserve prior reviews,
 and qualitative disclosures still require manual verification. Full regression: 260 passed.
-[PR #41](https://github.com/joechangaloha-sys/china-ma-match/pull/41) is open for review.
+[PR #41](https://github.com/joechangaloha-sys/china-ma-match/pull/41) is deployed.
+
+## Private review draft after upload
+
+The new upload action opens a bilingual internal teaser preview after the batch is scanned and parsed.
+Proposed values are marked, disputed values are withheld and missing values stay visible. The preview has no
+export or release record. Reviewers can correct and confirm figures directly, then generate the exportable
+version through the existing verified-data and release controls.
+Local Chrome verified the three-year fictional Orchid workflow in Chinese. Full regression: 261 passed.
+[PR #42](https://github.com/joechangaloha-sys/china-ma-match/pull/42) awaits production approval.
 
 ## Three-year institutional teaser and source-backed company profile
 

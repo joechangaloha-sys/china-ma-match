@@ -317,7 +317,7 @@ async def doc_upload(target_id: int, kind: str = Form("other"), file: UploadFile
 
 @router.post("/targets/{target_id}/documents/batch")
 async def doc_upload_batch(target_id: int, request: Request, kind: str = Form("other"), files: list[UploadFile] = File(...),
-                           studio: bool = Form(False), process_new: bool = Form(False),
+                           studio: bool = Form(False), process_new: bool = Form(False), working_draft: bool = Form(False),
                            user: User = Depends(dm), s: Session = Depends(get_session)):
     """Batch upload with the same per-file quarantine and validation as a single upload."""
     t = _t(s, target_id)
@@ -337,6 +337,8 @@ async def doc_upload_batch(target_id: int, request: Request, kind: str = Form("o
     s.commit()
     if studio and process_new and saved:
         destination += "?batch=" + ",".join(saved)
+        if working_draft:
+            destination += "&draft_after_batch=true#studio-documents"
     if zh:
         message = f"{len(saved)} 份文件已进入隔离区，等待安全扫描。"
         if errors:
@@ -376,12 +378,13 @@ def open_teaser_studio(target_id: int, user: User = Depends(dm), s: Session = De
 
 
 @router.get("/targets/{target_id}/teaser-studio", response_class=HTMLResponse)
-def teaser_studio_page(target_id: int, request: Request, user: User = Depends(dm),
+def teaser_studio_page(target_id: int, request: Request, working_draft: bool = False, user: User = Depends(dm),
                        s: Session = Depends(get_session)):
     t = _t(s, target_id)
     analysis = teaser_studio.analyse(t)
+    preview = teaser_studio.working_draft(t, get_lang(request), analysis) if working_draft else None
     return render(request, "teaser_studio.html", user, portal="internal", t=t,
-                  analysis=analysis, FIN_FIELDS=datacheck.FIN_FIELDS,
+                  analysis=analysis, working=preview, FIN_FIELDS=datacheck.FIN_FIELDS,
                   profile_fields=teaser_studio.PROFILE_FIELDS, debt_types=teaser_studio.DEBT_TYPES,
                   debt_statuses=teaser_studio.DEBT_STATUS,
                   CHECKLIST=documents.CHECKLIST, auto_kind=documents.AUTO_KIND,
@@ -533,10 +536,15 @@ def doc_data_room(doc_id: int, user: User = Depends(dm), s: Session = Depends(ge
 
 @router.post("/fields/{field_id}/review")
 def field_review(field_id: int, decision: str = Form(...), value: str = Form(""), studio: bool = Form(False),
+                 working_draft: bool = Form(False),
                  user: User = Depends(dm),
                  s: Session = Depends(get_session)):
     f = s.get(ExtractedField, field_id) or not_found()
-    destination = f"{I}/targets/{f.target_id}" + ("/teaser-studio#studio-reconciliation" if studio else "#documents")
+    destination = f"{I}/targets/{f.target_id}"
+    if studio:
+        destination += "/teaser-studio" + ("?working_draft=true" if working_draft else "") + "#studio-reconciliation"
+    else:
+        destination += "#documents"
     if decision not in {"confirm", "reject"}:
         raise HTTPException(400, "Unknown review decision")
     try:

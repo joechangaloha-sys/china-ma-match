@@ -3,7 +3,7 @@
 ## Scope and control model
 
 In a mandate's Teaser Studio, choose or drop a mixed set of up to 50 files and 20 MB total and select
-**Upload and identify**. The browser queues only the new files for scanning and local processing, one at a
+**Upload and create a review draft**. The browser queues only the new files for scanning and local processing, one at a
 time. You can add another batch to the same mandate later. Each completed file keeps its results if the
 browser closes. Use **Process pending files** to resume. Without JavaScript, use the individual scan buttons.
 Previously cleared files keep their scan state and duplicate extraction results are skipped.
@@ -13,7 +13,13 @@ financial statements and recognisable licence, ownership and payroll material. R
 manually in the document list. For licences, ownership and other qualitative evidence, record verified
 anonymous disclosures in the profile editor. A failed scan leaves that document unavailable.
 
-Select **View extracted figures**, confirm or reject individual source figures and select **Draft both editions**.
+After processing, the browser opens an internal review draft. It shows financial bands from available
+evidence, labels unconfirmed figures and withholds disputed amounts. Missing values are marked as missing.
+The view has no export, approval or circulation controls and creates no saved teaser.
+Use **Open the review draft** for files already processed, or **Upload and identify** to receive files
+without opening the preview.
+
+Select **Review figures and original sources**, confirm, correct or reject individual values, and then select **Draft both editions**.
 The latest source year needs confirmed revenue and net profit. Repeating the action with identical
 inputs reuses the latest draft in each language. Each saved draft offers two PDF previews and downloads: a brief and an institutional edition.
 The institutional edition separates the investment, financial and business overview from the

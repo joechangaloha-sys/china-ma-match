@@ -355,6 +355,65 @@ def test_studio_mixed_upload_and_later_append_keep_reviewed_years(app, db_url):
     assert "Upload and add documents" in dm.get(studio.replace("/zh/", "/en/")).text
 
 
+def test_upload_can_open_a_private_review_draft_before_figures_are_confirmed(app, db_url, monkeypatch):
+    from mamatch import upload_security
+    from mamatch.models import ExtractedField
+
+    dm = client(app, DM)
+    mandate = dm.post("/en/internal/targets", data={"code_name": "Project Preview", "legal_name": "虚构复核有限公司",
+                      "sector": "machinery", "province": "江苏"}, follow_redirects=False).headers["location"]
+    target_id = int(mandate.rsplit("/", 1)[-1])
+    studio = mandate + "/teaser-studio"
+    preview = studio + "?working_draft=true"
+    monkeypatch.setattr(upload_security, "scan", lambda doc: "error" if doc.filename == "blocked.txt" else "clean")
+    fixture = Path(__file__).resolve().parents[1] / "demo_packages/project-orchid"
+    statement = "A100000-2025.pdf"
+    conflicting = "A100000\n2024年度\n单位：万元\n营业收入 8800\n利润总额 1400".encode()
+    unsafe = "A100000\n2025年度\n单位：万元\n营业收入 500000".encode()
+    result = dm.post(mandate + "/documents/batch",
+                     data={"studio": "true", "kind": "auto", "process_new": "true", "working_draft": "true"},
+                     files=[("files", (year, (fixture / year).read_bytes(), "application/pdf"))
+                            for year in ("A100000-2024.pdf", statement)] +
+                           [("files", ("comparison.txt", conflicting, "text/plain")),
+                            ("files", ("blocked.txt", unsafe, "text/plain"))], follow_redirects=False)
+    query = parse_qs(urlsplit(result.headers["location"]).query)
+    document_ids = query["batch"][0].split(",")
+    assert query["draft_after_batch"] == ["true"]
+    assert len(document_ids) == 4
+    assert "Financial figures are missing" in dm.get(preview).text
+    for document_id in document_ids:
+        dm.post(f"{studio}/documents/{document_id}/process", headers={"Accept": "application/json"})
+    html = dm.get(preview).text
+    assert "Internal review only" in html and "RMB 100–200m" in html
+    assert "Needs investigation" in html and "RMB 50–100m" not in html
+    assert "500000" not in html and "/pdf?institutional=true" not in html
+    assert "待复核的匿名项目简介" in dm.get(preview.replace("/en/", "/zh/")).text
+    assert client(app, SELLER).get(preview).status_code == 403
+    assert "Confirm latest-year revenue and net profit" in dm.post(studio + "/draft", data={"language": "en"}).text
+    with db.session_scope(db_url) as check:
+        target = check.get(Target, target_id)
+        assert not target.teasers and not target.financials and target.revenue is None
+        fields = {row.field: row.id for row in target.fields if row.period == "2025"}
+        assert all(row.document_id != int(document_ids[-1]) for row in target.fields)
+    for key in ("revenue", "net_profit"):
+        payload = {"decision": "confirm", "studio": "true", "working_draft": "true"}
+        if key == "revenue":
+            payload["value"] = "98"
+        reviewed = dm.post(f"/en/internal/fields/{fields[key]}/review", data=payload, follow_redirects=False)
+        assert reviewed.headers["location"] == preview + "#studio-reconciliation"
+    assert "RMB 50–100m" in dm.get(preview).text
+    dm.post(studio + "/draft", data={"language": "en"})
+    with db.session_scope(db_url) as check:
+        target = check.get(Target, target_id)
+        assert target.financials["2025"]["revenue"] == 98
+        assert len(target.teasers) == 1
+        teaser = target.teasers[0]
+        assert teaser.status == "draft" and teaser.seller_approved_at is None
+        assert teaser.body["facts"]["revenue_band"] == "50–100百万元"
+        teaser_id = teaser.id
+    assert dm.get(f"/en/internal/teasers/{teaser_id}/pdf?institutional=true").status_code == 200
+
+
 def test_seller_saves_questionnaire(app, db_url):
     jade = _get(db_url, Target, code_name="Project Jade")
     y = datacheck.years()[-1]

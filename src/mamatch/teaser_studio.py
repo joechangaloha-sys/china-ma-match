@@ -6,7 +6,7 @@ proposed until an analyst confirms them through the existing review control.
 from collections import defaultdict
 import math
 
-from . import datacheck, documents, teaser, upload_security
+from . import datacheck, documents, i18n, reid, teaser, upload_security
 from .taxonomy import DEAL_TYPES, FOUNDER_TRANSITION, SALE_REASONS
 
 
@@ -191,6 +191,49 @@ def analyse(target) -> dict:
             "questions": questions, "documents": len(target.documents),
             "proposed": sum(f.status == "proposed" and f.document_id in usable_ids for f in target.fields),
             "confirmed": sum(f.status == "confirmed" and f.document_id in usable_ids for f in target.fields)}
+
+
+def working_draft(target, language, analysis):
+    """Build an internal, in-memory preview without creating a release artefact."""
+    usable = analysis["usable_ids"]
+    financial_sources = {doc.id for doc in target.documents if doc.id in usable and doc.kind in {"tax", "financials"}}
+    metrics = {name: datacheck.FIN_FIELDS[name] for name in HISTORIC_METRICS}
+    candidates = {(row["period"], row["field"]): row for row in analysis["reconciled"]
+                  if row["field"] in metrics and row["period"].isascii() and len(row["period"]) == 4
+                  and row["period"].isdigit() and row["sources"][0]["document_id"] in financial_sources}
+    years = sorted({period for period, _ in candidates})[-3:]
+    by_year = {}
+    for year in years:
+        cells = {}
+        for name, edges in HISTORIC_METRICS.items():
+            row = candidates.get((year, name))
+            if row is None:
+                cells[name] = {"band": "", "status": "missing"}
+            elif row["conflict"] or not math.isfinite(row["value"]) or (name == "revenue" and row["value"] < 0):
+                cells[name] = {"band": "", "status": "check"}
+            else:
+                band = teaser.band(row["value"], edges, "百万元")
+                cells[name] = {"band": i18n.val(band, language) if band != "亏损" or language == "zh" else "Loss-making",
+                               "status": row["status"], "source_band": band}
+        by_year[year] = cells
+
+    latest = by_year[years[-1]] if years else {}
+    facts = teaser.facts(target)
+    facts.update(code_name="投资机会" if language == "zh" else "Investment opportunity",
+                 revenue_band=latest.get("revenue", {}).get("source_band", "未披露"),
+                 net_profit_band=latest.get("net_profit", {}).get("source_band", "未披露"))
+    body = teaser.draft_offline(target, facts, language)
+    if reid.check(target, body)[1]:
+        body = {"headline": "匿名投资机会" if language == "zh" else "Anonymous investment opportunity",
+                "summary": "", "highlights": [], "ideal_buyer": ""}
+    saved = institutional_profile(target, language)
+    has_corporate_source = any(doc.id in usable and doc.kind in {"license", "ownership"} for doc in target.documents)
+    profile = [{"label": PROFILE_FIELDS[key][language == "en"], "text": value}
+               for key, value in saved.items() if key in PROFILE_FIELDS
+               and (key not in {"licence", "ownership"} or has_corporate_source)
+               and not reid.check(target, {"text": value})[1]]
+    return {"body": body, "profile": profile, "metrics": metrics, "years": by_year,
+            "pending_documents": any(doc.id not in usable for doc in target.documents)}
 
 
 def extract_all(session, target, user, use_llm=False) -> int:

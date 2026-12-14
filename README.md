@@ -22,6 +22,10 @@ evidence review, seller approval and release controls remain in force. Chinese a
 layout and can be exported as professional Easy Deal PDFs. See [technical and operating guide](docs/AUTOMATED_TEASER_STUDIO.md)
 and [demonstration script](docs/TEASER_STUDIO_DEMO.md). Two complete fictional packages are under `demo_packages/`.
 
+Select **Upload and create a review draft** for a private, on-screen teaser before reviewing figures.
+The review draft uses security-cleared evidence and marks proposed figures, missing data and discrepancies.
+Confirm or correct the supporting figures before generating an exportable version.
+
 ## Upload quarantine and pilot access (31 Oct 2026)
 
 Uploads are quarantined before any parsing, review or download. The private **Upload security**
