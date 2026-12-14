@@ -65,6 +65,7 @@ try {
   await shot("05-confirmed", rowFor("净利润"));
   await button("生成中英文草稿").click();
   await page.waitForURL(url => url.pathname.endsWith("/teaser-studio") && url.searchParams.has("msg"));
+  await page.locator("article.teaser").last().waitFor();
   assert.equal(await page.locator("article.teaser").count(), 2);
   const downloads = await page.getByRole("link", { name: "导出 PDF", exact: true }).all();
   assert.equal(downloads.length, 2);
