@@ -25,7 +25,8 @@ and [demonstration script](docs/TEASER_STUDIO_DEMO.md). Two complete fictional p
 Select **Upload and create a review draft** for a private, on-screen teaser before reviewing figures.
 The review draft uses security-cleared evidence and marks proposed figures, missing data and discrepancies.
 Confirm or correct the supporting figures before generating an exportable version.
-The signed-in deal-manager dashboard offers a 66-second Chinese Orchid walkthrough beside **Create a Teaser**.
+The 66-second Chinese Orchid walkthrough appears beside **Create a Teaser** on the deal-manager dashboard
+and above the upload form in the Studio.
 
 ## Upload quarantine and pilot access (31 Oct 2026)
 

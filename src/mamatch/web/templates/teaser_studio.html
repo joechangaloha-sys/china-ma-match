@@ -28,6 +28,7 @@
 <section class="studio-card" id="studio-documents">
   <h2>{{ T('上传与追加资料','Upload and add documents') }}</h2>
   <p class="studio-intro">{{ T('纳税申报表、财务报表及其他资料可混合上传。您可随时追加文件，既有复核记录会保留。','Upload tax returns, statements and other sources together. Add files later and keep previous reviews.') }}</p>
+  {% include "teaser_demo_video.html" %}
   <form method="post" action="{{ P }}{{ I }}/targets/{{ t.id }}/documents/batch" enctype="multipart/form-data"
         class="studio-upload" data-studio-upload
         data-invalid="{{ T('每批最多 50 份文件，合计不超过 20 MB。','Choose at most 50 files and 20 MB total per batch.') }}">
