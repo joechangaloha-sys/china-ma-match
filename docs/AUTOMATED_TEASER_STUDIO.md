@@ -61,6 +61,15 @@ uv run python scripts/build_fictional_packages.py
 ```
 
 
+## Multiple fiscal years in one tax document
+
+A single uploaded tax document can contain consecutive A100000/A105000 forms or explicitly
+year-labelled comparison columns. The parser uses the year and amount unit for the relevant
+form or column, and preserves source pages and units for each proposed amount. It leaves
+unlabelled years, ambiguous columns and rows without a reliable unit for manual review.
+Confirm each amount in the Studio to write it into its own fiscal year without replacing other
+years. Taxable income, accounting profit and net profit remain separate measures.
+
 ## Expanded institutional profile
 
 Three consecutive fiscal years appear when year-by-year revenue and net profit have been confirmed

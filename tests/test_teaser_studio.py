@@ -35,6 +35,70 @@ def test_a105000_totals_preserve_column_direction():
     ]
 
 
+def test_combined_tax_pdf_saves_each_confirmed_amount_to_its_own_year(seeded, clean_file, tmp_path):
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    for year in (2023, 2024):
+        writer.append(ROOT / f"demo_packages/project-orchid/A100000-{year}.pdf")
+    combined = tmp_path / "two-year-tax-returns.pdf"
+    writer.write(combined)
+    manager = seeded.scalar(select(User).where(User.role == "deal_manager"))
+    target = seeded.scalar(select(Target).where(Target.code_name == "Project Delta"))
+    target.financials = {"2022": {"revenue": 80}}
+    source = Document(target=target, filename=combined.name, kind="tax", stored_path="")
+    seeded.add(source)
+    seeded.flush()
+    clean_file(source)
+    source.text = documents._read_text_untrusted(combined)
+    extracted = documents.extract(seeded, source, manager)
+    revenue = [row for row in extracted if row.field == "revenue"]
+    assert [(row.period, row.value, row.page) for row in revenue] == [("2023", 96, 1), ("2024", 108, 2)]
+    assert target.financials == {"2022": {"revenue": 80}}
+    for row in revenue:
+        documents.review(seeded, row, manager, True)
+    seeded.flush()
+    seeded.refresh(target)
+    assert target.financials == {"2022": {"revenue": 80}, "2023": {"revenue": 96}, "2024": {"revenue": 108}}
+    assert documents.extract(seeded, source, manager) == []
+
+
+def test_tax_blocks_use_their_own_unit_and_keep_continuation_pages():
+    text = (
+        "[page 1 confidence=0.98 source=pdf-text]\n"
+        "2021 年度案例曾使用万元作为讲解单位。\n"
+        "A100000 企业所得税年度纳税申报主表\n"
+        "税款所属期间：\n2024年1月1日至2024年12月31日\n金额单位：人民币元（列至角分）\n"
+        "1 利润总额 890,000.00\n"
+        "[page 2 confidence=0.98 source=pdf-text]\n"
+        "23 应纳税所得额 890,000.00\n"
+        "A100000 企业所得税年度纳税申报主表\n申报年度：2025年\n金额单位：万元\n"
+        "营业收入 320\n"
+        "B100000 其他申报表\n2026年度\n金额单位：万元\n营业收入 999\n"
+    )
+    rows = documents.extract_rules(Document(text=text, kind="tax"))
+    assert [(row["period"], row["field"], row["value"], row["unit_in_source"], row["page"]) for row in rows] == [
+        ("2024", "accounting_profit", .89, "元", 1),
+        ("2024", "taxable_income", .89, "元", 2),
+        ("2025", "revenue", 3.2, "万元", 2),
+    ]
+
+
+def test_tax_comparison_requires_explicit_year_columns_and_rejects_ranges():
+    text = (
+        "A100000\n单位：元\n项目 | 2025 年度 | 2024 年度\n"
+        "1 营业收入 | 3,200,000 | 2,600,000\n"
+        "13 利润总额 320-260\n"
+        "23 应纳税所得额 | | 890,000\n"
+        "科目 2025年度 2024年度 同比\n"
+        "营业收入 3,200,000 2,600,000 23.1\n"
+    )
+    rows = documents.extract_rules(Document(text=text, kind="tax"))
+    assert [(row["period"], row["field"], row["value"]) for row in rows] == [
+        ("2025", "revenue", 3.2), ("2024", "revenue", 2.6), ("2024", "taxable_income", .89),
+    ]
+
+
 def test_transcription_requires_clearance_and_confirmed_original(seeded, clean_file):
     manager = seeded.scalar(select(User).where(User.role == "deal_manager"))
     target = seeded.scalar(select(Target).where(Target.code_name == "Project Delta"))
