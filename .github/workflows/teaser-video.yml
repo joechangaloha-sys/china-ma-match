@@ -28,6 +28,8 @@ jobs:
           curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:7800/health/ready
       - name: Record the Chinese browser journey
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
           npm install --no-save playwright@1.58.2
           node scripts/record_teaser_demo.mjs
       - name: Test server diagnostics
