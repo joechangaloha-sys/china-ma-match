@@ -371,6 +371,12 @@ def doc_extract(doc_id: int, user: User = Depends(dm), s: Session = Depends(get_
     return back(f"{I}/targets/{doc.target_id}#documents", f"{len(fields)} 个数字待审核 figures to review")
 
 
+@router.api_route("/teaser-demo/orchid-zh.mp4", methods=["GET", "HEAD"], include_in_schema=False)
+def orchid_teaser_demo(user: User = Depends(dm)):
+    video = Path(__file__).with_name("media") / "orchid-teaser-demo-zh.mp4"
+    return FileResponse(video, media_type="video/mp4", headers={"Cache-Control": "private, no-store"})
+
+
 @router.get("/teaser-studio")
 def open_teaser_studio(target_id: int, user: User = Depends(dm), s: Session = Depends(get_session)):
     target = _t(s, target_id)
