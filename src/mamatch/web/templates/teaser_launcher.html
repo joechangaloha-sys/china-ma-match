@@ -1,0 +1,17 @@
+<section class="panel" aria-labelledby="teaser-launcher-title">
+  <h2 id="teaser-launcher-title">{{ T("项目简介工作台", "Teaser Studio") }}</h2>
+  {% if targets %}
+  <form class="teaser-launcher" method="get" action="{{ P }}{{ I }}/teaser-studio">
+    <label for="teaser-project">{{ T("选择卖方项目", "Select a seller project") }}
+      <select id="teaser-project" name="target_id" required>
+        <option value="" selected disabled>{{ T("请选择项目", "Choose a project") }}</option>
+        {% for target in targets %}<option value="{{ target.id }}">{{ V(target.code_name) }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit">{{ T("创建项目简介", "Create a Teaser") }}</button>
+  </form>
+  {% else %}
+  <p>{{ T("创建卖方项目后即可制作项目简介。", "Add a seller project to create a teaser.") }}</p>
+  <a class="button" href="{{ P }}{{ I }}/targets/new">{{ T("新建卖方项目", "Add a Seller Project") }}</a>
+  {% endif %}
+</section>

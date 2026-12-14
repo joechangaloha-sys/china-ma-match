@@ -17,6 +17,12 @@ teaser facts, including sector, province, financial bands and transaction type. 
 use separators supported by their PDF fonts. The Linux acceptance run uses the committed
 exporter for both fictional companies and checks the four outputs in Poppler.
 
+## Dashboard shortcut for teaser creation
+
+The deal-manager landing page and pilot metrics dashboard let the manager select a project
+and open its existing Teaser Studio directly. The shortcut is bilingual and uses the same
+internal role checks as the studio.
+
 ## Institutional PDF and streamlined demo entry
 
 Branch `chatgpt/institutional-teaser-export` adds a two-page institutional export alongside the

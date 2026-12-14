@@ -50,7 +50,8 @@ def readiness_page(request: Request, user: User = Depends(dm), s: Session = Depe
 
 @router.get("/dashboard", response_class=HTMLResponse)
 def dashboard(request: Request, user: User = Depends(dm), s: Session = Depends(get_session)):
-    return render(request, "dashboard.html", user, portal="internal", m=analytics.metrics(s))
+    targets = s.execute(select(Target.id, Target.code_name).order_by(Target.created_at.desc())).all()
+    return render(request, "dashboard.html", user, portal="internal", m=analytics.metrics(s), targets=targets)
 
 
 @router.get("/audit", response_class=HTMLResponse)
@@ -362,6 +363,12 @@ def doc_extract(doc_id: int, user: User = Depends(dm), s: Session = Depends(get_
     if doc.target.status in ("draft", "documents_requested"):
         doc.target.status = "extraction_review"
     return back(f"{I}/targets/{doc.target_id}#documents", f"{len(fields)} 个数字待审核 figures to review")
+
+
+@router.get("/teaser-studio")
+def open_teaser_studio(target_id: int, user: User = Depends(dm), s: Session = Depends(get_session)):
+    target = _t(s, target_id)
+    return RedirectResponse(f"{I}/targets/{target.id}/teaser-studio", status_code=303)
 
 
 @router.get("/targets/{target_id}/teaser-studio", response_class=HTMLResponse)
