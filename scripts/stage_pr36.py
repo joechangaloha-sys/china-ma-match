@@ -37,6 +37,16 @@ def post(client, url, **kwargs):
     return response
 
 
+def process(client, studio, doc_id):
+    response = client.post(
+        f"{studio}/documents/{doc_id}/process",
+        headers={"X-CSRF-Token": csrf_token(client.cookies.get("mm_session")), "Accept": "application/json"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 200, response.text[:400]
+    return response.json()
+
+
 def scanned_pdf(image_path):
     output = io.BytesIO()
     with Image.open(image_path) as image:
@@ -58,8 +68,9 @@ def stage(client, name, expected):
              if p.suffix in {".pdf", ".png", ".docx", ".xlsx"}]
     image = next(folder.glob("*.png"))
     files.append(("A105000-raster-check.pdf", scanned_pdf(image)))
-    post(client, path + "/documents/batch", data={"kind": "tax"},
+    response = post(client, path + "/documents/batch", data={"kind": "tax", "studio": "true"},
          files=[("files", (filename, content, "application/octet-stream")) for filename, content in files])
+    assert response.headers["location"].startswith(studio + "?")
     with db.session_scope() as session:
         sources = session.scalars(select(Document).where(Document.target_id == tid)).all()
         assert len(sources) == len(files)
@@ -67,9 +78,8 @@ def stage(client, name, expected):
         doc_ids = [d.id for d in sources]
     scanner = config.CLAMSCAN_PATH
     config.CLAMSCAN_PATH = ""
-    post(client, f"/en/internal/documents/{doc_ids[0]}/scan")
+    assert process(client, studio, doc_ids[0])["status"] == "error"
     assert client.get(f"/en/internal/documents/{doc_ids[0]}").status_code == 423
-    post(client, studio + "/extract")
     with db.session_scope() as session:
         assert not session.get(Target, tid).fields
     config.CLAMSCAN_PATH = scanner
@@ -82,15 +92,16 @@ def stage(client, name, expected):
         guard = contextlib.nullcontext()
     with guard:
         for source in doc_ids:
-            post(client, f"/en/internal/documents/{source}/scan")
+            result = process(client, studio, source)
+            assert result["status"] in {"processed", "no_figures"}, result
+        assert process(client, studio, doc_ids[0])["count"] == 0
     with db.session_scope() as session:
         docs = session.get(Target, tid).documents
         scan_states = {d.filename: d.security_status for d in docs}
         assert all(d.security_status == "clean" for d in docs), scan_states
         ocr = {d.filename: d.text.splitlines()[0] if d.text else "" for d in docs
                if d.filename.endswith(".png") or "raster-check" in d.filename}
-    post(client, studio + "/extract")
-    post(client, studio + "/draft", data={"language": "en"})
+    post(client, studio + "/draft", data={"language": "both"})
     with db.session_scope() as session:
         target = session.get(Target, tid)
         assert not target.teasers
@@ -111,9 +122,10 @@ def stage(client, name, expected):
         review_ids = [next(f.id for f in fields if f.period == "2025" and f.field == metric
                            and f.document.filename.endswith(".xlsx")) for metric in ("revenue", "net_profit")]
     for field_id in review_ids:
-        post(client, f"/en/internal/fields/{field_id}/review", data={"decision": "confirm"})
-    for language in ("en", "zh"):
-        post(client, studio + "/draft", data={"language": language})
+        response = post(client, f"/en/internal/fields/{field_id}/review", data={"decision": "confirm", "studio": "true"})
+        assert response.headers["location"] == studio + "#studio-reconciliation"
+    for _ in range(2):
+        post(client, studio + "/draft", data={"language": "both"})
     with db.session_scope() as session:
         target = session.get(Target, tid)
         assert len(target.teasers) == 2 and all(t.status == "draft" for t in target.teasers)
@@ -129,6 +141,9 @@ def stage(client, name, expected):
         assert TestClient(app).get(route, follow_redirects=False).status_code in (302, 303, 401, 403)
         response = client.get(route)
         assert response.status_code == 200 and response.headers["content-type"] == "application/pdf"
+        assert response.headers["content-disposition"].startswith("attachment;")
+        preview = client.get(route + "?preview=true")
+        assert preview.status_code == 200 and preview.headers["content-disposition"].startswith("inline;")
         parsed = PdfReader(io.BytesIO(response.content))
         text = "\n".join(p.extract_text() for p in parsed.pages)
         assert len(parsed.pages) == 1 and "Easy Deal" in text and secret not in text
