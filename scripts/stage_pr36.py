@@ -94,6 +94,11 @@ def stage(client, name, expected):
         assert not target.teasers
         fields = target.fields
         count = len(fields)
+        for filename, marker in ocr.items():
+            assert "source=" in marker and "unavailable" not in marker, (filename, marker)
+            for metric, amount in (("accounting_profit", expected[-1][1]), ("taxable_income", expected[-1][3])):
+                assert any(f.document.filename == filename and f.period == "2025" and f.field == metric
+                           and abs(f.value - amount) < .00001 for f in fields), (name, filename, metric, amount)
         for year, values in zip(("2023", "2024", "2025"), expected):
             for metric, value in zip(FIELDS, values):
                 options = [f for f in fields if f.period == year and f.field == metric
