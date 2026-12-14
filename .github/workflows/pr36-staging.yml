@@ -22,7 +22,7 @@ jobs:
           fetch-depth: 0
       - name: Build the PR Docker image
         run: |
-          git diff --exit-code 518c6c2 -- Dockerfile pyproject.toml uv.lock src demo_packages
+          git diff --exit-code 2eeed048de24170f1a2bfa521545a1a1532c62a0 -- Dockerfile pyproject.toml uv.lock src demo_packages
           docker build -t easydeal-pr36 .
       - name: Update official ClamAV signatures
         run: |

@@ -146,9 +146,14 @@ def stage(client, name, expected):
             expected_pdf = ("交易概览", "营业收入区间", "净利润区间", "通用/专用设备", "浙江",
                             f"{revenue}百万元", f"{profit}百万元", "100%股权转让")
             assert not re.search(r"Sector|Province|Revenue band|Net profit band|Full sale", rendered_text), rendered_text
+            font_table = subprocess.check_output(["pdffonts", str(pdf_path)], text=True)
+            assert re.search(r"UMing[^\n]*TrueType[^\n]*\byes\s+yes\s+yes\b", font_table, re.I), font_table
         assert all(value in rendered_text for value in expected_pdf), rendered_text
         assert not any(glyph in rendered_text for glyph in ("■", "□", "�")), rendered_text
         assert secret not in rendered_text
+        render = subprocess.run(["pdftoppm", "-scale-to", "1050", "-singlefile", "-png",
+                                 str(pdf_path), str(pdf_path.with_suffix(""))], capture_output=True, check=True)
+        assert not render.stderr, render.stderr.decode()
         print(f"{name} {lang}: PDF language, figures and glyphs verified", flush=True)
     return {"project": name, "uploads": len(files), "source_linked_fields": count, "verified_values": expected,
             "ocr": ocr, "drafts": 2, "blocked_before_scan": True, "blocked_before_review": True,
