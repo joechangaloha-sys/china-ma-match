@@ -34,8 +34,9 @@
 <link rel="alternate" hreflang="en" href="/en{{ edition_path }}">
 <link rel="alternate" hreflang="x-default" href="{{ edition_path }}">
 <script src="/static/language.js" defer></script>
+{% block page_assets %}{% endblock %}
 </head>
-<body class="{{ portal or 'public' }}">
+<body class="{{ portal or 'public' }}{% block page_class %}{% endblock %}">
 <div class="util"><div class="in">
   <span>{% if portal == 'internal' %}{{ T('内部 · 交易经理', 'Internal · deal managers') }}{% else %}{{ T('中小企业转让与收购', 'Selling and buying small businesses') }}{% endif %}</span>
   <nav class="langs" aria-label="{{ T('语言', 'Language') }}" data-language-switch>

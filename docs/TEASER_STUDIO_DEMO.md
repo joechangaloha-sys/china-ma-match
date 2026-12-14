@@ -7,12 +7,13 @@ Do not show terminal history, environment variables, login secrets, local filesy
 
 1. Open the Chinese deal-manager mandate and select **智能项目简介构建工作台**. State that every file and entity is
    fictional, processing is local and nothing is published automatically.
-2. Batch-upload the extracted files from `project-orchid` (not the ZIP). Show the quarantine state, run the configured
-   local malware scan, then return to the studio.
-3. Select **提取全部已通过安全检查的文件**. Show the three-year table and zoom briefly into one source reference:
+2. Select a tax PDF, the Excel statements and the ownership Word document from `project-orchid`. Click
+   **上传并识别** and show quarantine, local scanning and the individually detected document types. Upload another
+   return as a later batch on the same mandate.
+3. Select **查看提取结果**. Show the three-year table and zoom briefly into one source reference:
    document name, page, original text and confidence. Point out that 利润总额、净利润、应纳税所得额 are separate.
-4. Show the automatically generated tax-reconciliation question. Confirm latest-year revenue and net profit on the
-   mandate review table; explain that unconfirmed numbers cannot enter a teaser.
+4. Show a follow-up question. Confirm latest-year revenue and net profit in the Studio review table. Explain
+   that the draft uses confirmed figures.
 5. Generate the Chinese and English drafts. Show identical structure, the Easy Deal name, financial bands rather
    than exact identifying figures, and the existing evidence/re-identification review link.
 6. Export the Chinese teaser PDF and show its navy/white/cool-grey institutional layout, header, confidentiality

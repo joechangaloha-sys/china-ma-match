@@ -187,10 +187,10 @@ def analyse(target) -> dict:
                               "zh": f"请提供{year}年度会计利润至应纳税所得额的纳税调整明细及附表。",
                               "en": f"Please provide the {year} reconciliation from accounting profit to taxable income and its supporting schedules."})
 
-    return {"reconciled": reconciled, "missing": missing, "inconsistencies": inconsistencies,
+    return {"reconciled": reconciled, "missing": missing, "inconsistencies": inconsistencies, "usable_ids": usable_ids,
             "questions": questions, "documents": len(target.documents),
-            "proposed": sum(f.status == "proposed" for f in target.fields),
-            "confirmed": sum(f.status == "confirmed" for f in target.fields)}
+            "proposed": sum(f.status == "proposed" and f.document_id in usable_ids for f in target.fields),
+            "confirmed": sum(f.status == "confirmed" and f.document_id in usable_ids for f in target.fields)}
 
 
 def extract_all(session, target, user, use_llm=False) -> int:
@@ -210,6 +210,10 @@ def process_document(session, doc, user):
         return doc.security_status, 0
     if not doc.text:
         return "unreadable", 0
+    if doc.kind == documents.AUTO_KIND:
+        return "unclassified", 0
+    if doc.kind in documents.PROFILE_SOURCE_KINDS:
+        return "reference", 0
     count = len(documents.extract(session, doc, user))
     if count and doc.target.status in ("draft", "documents_requested"):
         doc.target.status = "extraction_review"

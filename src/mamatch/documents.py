@@ -23,6 +23,8 @@ from . import auth, config, upload_security
 from .datacheck import FIN_FIELDS, years
 from .models import Document, ExtractedField, Target, User
 
+AUTO_KIND = "auto"
+PROFILE_SOURCE_KINDS = frozenset({"license", "ownership", "staff"})
 CHECKLIST = {
     "financials": "近三年财务报表 Financial statements, last 3 years",
     "tax": "纳税申报表 Tax returns",
@@ -34,6 +36,7 @@ CHECKLIST = {
     "property": "土地/房产/租约 Land, property, lease",
     "staff": "员工花名册与社保 Staff list and social insurance",
     "other": "其他 Other",
+    AUTO_KIND: "待识别 Awaiting classification",
 }
 REQUIRED = ("financials", "tax", "license", "ownership")
 ALLOWED = {".pdf": "application/pdf", ".csv": "text/csv", ".txt": "text/plain", ".jpg": "image/jpeg",
@@ -106,6 +109,10 @@ def scan(session, doc, user):
     if doc.security_status == 'clean':
         doc.scanned_sha256 = doc.sha256
         doc.text = read_text(Path(doc.stored_path))[:200000]
+        if doc.kind == AUTO_KIND and (kind := classify(doc.text)):
+            doc.kind = kind
+            auth.log(session, user, "document_classified", target_id=doc.target_id, document_id=doc.id,
+                     kind=kind, method="local_rules")
     auth.log(session, user, 'document_scan', target_id=doc.target_id, document_id=doc.id,
              status=doc.security_status, sha256=doc.sha256)
     return doc.security_status
@@ -306,6 +313,8 @@ def _doc_unit(text: str) -> str:
 
 def extract_rules(doc: Document) -> list[dict]:
     """Label + year-column heuristics for simple statements and CSV exports."""
+    if doc.kind == AUTO_KIND or doc.kind in PROFILE_SOURCE_KINDS:
+        return []
     text = doc.text or ""
     if doc.kind == "tax" or re.search(r"(?<![A-Z0-9])A(?:100000|105000)(?![A-Z0-9])",
                                       unicodedata.normalize("NFKC", text), re.I):
@@ -373,6 +382,41 @@ _TAX_FORM = re.compile(
     r"|(?:20\d{2}\s*年度\s*)?(?:中华人民共和国)?"
     r"(?:企业所得税.*申报(?:主表|表)|纳税调整项目明细表).*?([AB]\d{6})(?!\d))", re.I
 )
+
+
+def classify(text: str) -> str | None:
+    """Identify supported sources from their cleared text, never their filename."""
+    normalized = unicodedata.normalize("NFKC", text)
+    lines = [line.strip() for line in normalized.splitlines() if line.strip() and not line.startswith("[page ")]
+    opening = lines[:16]
+    header = "\n".join(opening)
+    if any((match := _TAX_FORM.match(line)) and (match[1] or match[2]).upper() in {"A100000", "A105000"}
+           for line in opening):
+        return "tax"
+    if re.search(r"^(?:中华人民共和国)?企业所得税.{0,16}纳税申报|^纳税调整项目明细表|^corporate income tax return",
+                 header, re.I | re.M):
+        return "tax"
+    if re.search(r"^\s*(?:营业执照|business licen[cs]e)\b|^\s*营业执照\s*(?:\(|$)", header, re.I | re.M):
+        return "license"
+    if re.search(r"^\s*(?:股权结构|股东名册|shareholder register|ownership structure)\s*[:(]|"
+                 r"^\s*(?:股权结构|股东名册|公司章程)\s*$", header, re.I | re.M):
+        return "ownership"
+    if re.search(r"^\s*(?:员工花名册|员工名册|工资表|employee roster|payroll register)(?:\s*[:(]|\s*$)",
+                 header, re.I | re.M):
+        return "staff"
+    if not _doc_unit(normalized):
+        return None
+    if re.search(r"^(?:(?:20\d{2}\s*年(?:度)?|三年)\s*)?"
+                 r"(?:财务报表|资产负债表|利润表|现金流量表|income statement|balance sheet|cash flow statement)",
+                 header, re.I | re.M) and _YEAR.search(header):
+        return "financials"
+    year_header = any(len(set(_YEAR.findall(line))) >= 2 and re.match(r"^(?:项目|科目|年度|year|metric)\b", line, re.I)
+                      for line in opening)
+    financial_rows = sum(bool(re.match(r"^(?:营业收入|营业成本|利润总额|净利润|资产总计|负债合计|revenue|net profit)"
+                                       r"(?:\s|[|,:])", line, re.I)) for line in lines)
+    if year_header and financial_rows >= 2:
+        return "financials"
+    return None
 _TAX_PERIOD_LINE = re.compile(r"(?:(?:申报年度|所属年度|纳税年度|税款所属期(?:间)?)\s*[:：]?\s*"
                               r"(20\d{2})\s*(?:年度|年)?|(20\d{2})\s*年(?:度)?)$")
 _TAX_DATE_RANGE = re.compile(r"^自?\s*20\d{2}(?:[-/.]\d{1,2}[-/.]\d{1,2}|年\d{1,2}月\d{1,2}日)"
