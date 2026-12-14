@@ -25,6 +25,7 @@ anonymised version. The institutional format includes financial ranges and contr
 terms and omits unsupported terms. Demo sign-in now presents only role choices; an eight-character
 demo passcode is allowed with an independent cookie-signing key and limited submission attempts.
 Rotating the live demo passcode is a separate configuration operation.
+Full regression: 253 passed. [PR #37](https://github.com/joechangaloha-sys/china-ma-match/pull/37).
 
 ## Teaser Studio follow-up — 14 December 2026
 
