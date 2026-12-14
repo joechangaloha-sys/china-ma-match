@@ -21,7 +21,8 @@ exporter for both fictional companies and checks the four outputs in Poppler.
 
 The deal-manager landing page and pilot metrics dashboard let the manager select a project
 and open its existing Teaser Studio directly. The shortcut is bilingual and uses the same
-internal role checks as the studio.
+internal role checks as the studio. Total regression: 255 passed. Browser spot checks passed
+for the English desktop landing page and Chinese mobile metrics dashboard. [PR #38](https://github.com/joechangaloha-sys/china-ma-match/pull/38).
 
 ## Institutional PDF and streamlined demo entry
 
