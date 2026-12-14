@@ -315,11 +315,12 @@ async def doc_upload(target_id: int, kind: str = Form("other"), file: UploadFile
 
 @router.post("/targets/{target_id}/documents/batch")
 async def doc_upload_batch(target_id: int, kind: str = Form("other"), files: list[UploadFile] = File(...),
-                           user: User = Depends(dm), s: Session = Depends(get_session)):
+                           studio: bool = Form(False), user: User = Depends(dm), s: Session = Depends(get_session)):
     """Batch upload with the same per-file quarantine and validation as a single upload."""
     t = _t(s, target_id)
+    destination = f"{I}/targets/{t.id}" + ("/teaser-studio" if studio else "#documents")
     if not files or len(files) > 50:
-        return back(f"{I}/targets/{t.id}#documents", "Choose 1–50 files per batch.")
+        return back(destination, "Choose 1–50 files per batch.")
     saved, errors = 0, []
     for file in files:
         try:
@@ -332,7 +333,7 @@ async def doc_upload_batch(target_id: int, kind: str = Form("other"), files: lis
     message = f"{saved} files quarantined for scanning"
     if errors:
         message += f"; {len(errors)} rejected: " + " | ".join(errors[:3])
-    return back(f"{I}/targets/{t.id}#documents", message)
+    return back(destination, message)
 
 
 @router.get("/documents/{doc_id}")
@@ -362,7 +363,28 @@ def teaser_studio_page(target_id: int, request: Request, user: User = Depends(dm
     t = _t(s, target_id)
     return render(request, "teaser_studio.html", user, portal="internal", t=t,
                   analysis=teaser_studio.analyse(t), FIN_FIELDS=datacheck.FIN_FIELDS,
+                  CHECKLIST=documents.CHECKLIST,
                   sources=[doc for doc in t.documents if upload_security.usable(doc)])
+
+
+@router.post("/targets/{target_id}/teaser-studio/documents/{document_id}/process")
+def teaser_studio_process(target_id: int, document_id: int, request: Request, user: User = Depends(dm),
+                          s: Session = Depends(get_session)):
+    doc = s.scalar(select(Document).where(Document.id == document_id, Document.target_id == target_id)
+                   .with_for_update()) or not_found()
+    status, count = teaser_studio.process_document(s, doc, user)
+    labels = {
+        "processed": ("处理完成", "Processed"),
+        "infected": ("检测到风险，文件继续隔离", "Threat detected. File remains isolated."),
+        "error": ("安全扫描未完成", "Security scan incomplete"),
+        "unreadable": ("未识别到文本，请核对原件", "No readable text. Check the source document."),
+        "no_figures": ("未提取到财务数值", "No financial figures extracted"),
+        "quarantined": ("文件仍处于隔离状态", "File is still quarantined"),
+    }
+    message = labels[status][0 if get_lang(request) == "zh" else 1]
+    if request.headers.get("accept") == "application/json":
+        return {"status": status, "count": count, "message": message}
+    return back(f"{I}/targets/{target_id}/teaser-studio", message)
 
 
 @router.post("/targets/{target_id}/teaser-studio/transcribe")
@@ -395,26 +417,27 @@ def teaser_studio_extract(target_id: int, user: User = Depends(dm), s: Session =
 @router.post("/targets/{target_id}/teaser-studio/draft")
 def teaser_studio_draft(target_id: int, language: str = Form("zh"), user: User = Depends(dm),
                         s: Session = Depends(get_session)):
-    t = _t(s, target_id)
-    if language not in teaser.LANGUAGES:
+    t = s.scalar(select(Target).where(Target.id == target_id).with_for_update()) or not_found()
+    if language not in (*teaser.LANGUAGES, "both"):
         raise HTTPException(400, "Unknown language")
     try:
-        artifact = teaser_studio.draft(s, t, language)
+        artifacts = teaser_studio.draft_bilingual(s, t) if language == "both" else [teaser_studio.draft(s, t, language)]
     except ValueError as exc:
         return back(f"{I}/targets/{t.id}/teaser-studio", str(exc))
-    auth.log(s, user, "studio_teaser_draft", target_id=t.id, teaser_id=artifact.id,
-             generated_by=artifact.generated_by)
+    for artifact in artifacts:
+        auth.log(s, user, "studio_teaser_draft", target_id=t.id, teaser_id=artifact.id,
+                 generated_by=artifact.generated_by)
     return back(f"{I}/targets/{t.id}/teaser-studio", "Anonymous teaser draft generated from confirmed figures")
 
 
 @router.get("/teasers/{teaser_id}/pdf")
-def teaser_pdf(teaser_id: int, user: User = Depends(dm), s: Session = Depends(get_session)):
+def teaser_pdf(teaser_id: int, preview: bool = False, user: User = Depends(dm), s: Session = Depends(get_session)):
     artifact = s.get(Teaser, teaser_id) or not_found()
     auth.log(s, user, "teaser_pdf_export", target_id=artifact.target_id, teaser_id=artifact.id)
     safe_code = re.sub(r"[^A-Za-z0-9_-]+", "-", artifact.target.code_name).strip("-")[:60] or "Teaser"
     filename = f"Easy-Deal-{safe_code}-{artifact.language}-v{artifact.version}.pdf"
     return Response(pdf_export.teaser_pdf(artifact), media_type="application/pdf",
-                    headers={"Content-Disposition": f'attachment; filename="{filename}"',
+                    headers={"Content-Disposition": f'{"inline" if preview else "attachment"}; filename="{filename}"',
                              "Cache-Control": "no-store"})
 
 
@@ -429,18 +452,22 @@ def doc_data_room(doc_id: int, user: User = Depends(dm), s: Session = Depends(ge
 
 
 @router.post("/fields/{field_id}/review")
-def field_review(field_id: int, decision: str = Form(...), value: str = Form(""), user: User = Depends(dm),
+def field_review(field_id: int, decision: str = Form(...), value: str = Form(""), studio: bool = Form(False),
+                 user: User = Depends(dm),
                  s: Session = Depends(get_session)):
     f = s.get(ExtractedField, field_id) or not_found()
+    destination = f"{I}/targets/{f.target_id}" + ("/teaser-studio#studio-reconciliation" if studio else "#documents")
+    if decision not in {"confirm", "reject"}:
+        raise HTTPException(400, "Unknown review decision")
     try:
         corrected = num(value)
     except ValueError:
-        return back(f"{I}/targets/{f.target_id}#documents", "Value must be a number")
+        return back(destination, "Value must be a number")
     try:
         documents.review(s, f, user, decision == "confirm", corrected)
     except ValueError as exc:
-        return back(f"{I}/targets/{f.target_id}#documents", str(exc))
-    return back(f"{I}/targets/{f.target_id}#documents")
+        return back(destination, str(exc))
+    return back(destination)
 
 
 # ---------------------------------------------------------------- matching and pipeline

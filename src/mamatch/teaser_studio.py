@@ -29,7 +29,7 @@ def analyse(target) -> dict:
         item = {
             "period": period, "field": name, "label": datacheck.FIN_FIELDS.get(name, name),
             "value": chosen.value, "status": chosen.status, "conflict": conflict,
-            "sources": [{"document": row.document.filename, "document_id": row.document_id,
+            "sources": [{"id": row.id, "document": row.document.filename, "document_id": row.document_id,
                          "page": row.page, "quote": row.quote, "confidence": row.confidence,
                          "value": row.value, "status": row.status} for row in rows],
         }
@@ -85,14 +85,31 @@ def extract_all(session, target, user, use_llm=False) -> int:
     return count
 
 
+def process_document(session, doc, user):
+    """Run one bounded scan and extraction. Preserve prior clearance and evidence on retries."""
+    if doc.security_status == "infected":
+        return "infected", 0
+    if not upload_security.usable(doc) and documents.scan(session, doc, user) != "clean":
+        return doc.security_status, 0
+    if not doc.text:
+        return "unreadable", 0
+    count = len(documents.extract(session, doc, user))
+    if count and doc.target.status in ("draft", "documents_requested"):
+        doc.target.status = "extraction_review"
+    if count or any(f.document_id == doc.id for f in doc.target.fields):
+        return "processed", count
+    return "no_figures", 0
+
+
 def sync_confirmed_summary(target) -> None:
     """Feed only analyst-confirmed latest-year values into the teaser engine."""
     usable_ids = {doc.id for doc in target.documents if upload_security.usable(doc)}
-    evidence = [row for row in target.fields if row.status == "confirmed" and row.document_id in usable_ids]
-    if not evidence:
+    evidence = [row for row in target.fields if row.status != "rejected" and row.document_id in usable_ids
+                and row.field in ("revenue", "net_profit")]
+    if not any(row.status == "confirmed" for row in evidence):
         raise ValueError("No analyst-confirmed financial information is available.")
     year = max(row.period for row in evidence)
-    latest = {row.field: row.value for row in evidence if row.period == year}
+    latest = {row.field: row.value for row in evidence if row.period == year and row.status == "confirmed"}
     if latest.get("revenue") is None or latest.get("net_profit") is None:
         raise ValueError("Confirm latest-year revenue and net profit before drafting a teaser.")
     target.revenue = float(latest["revenue"])
@@ -102,3 +119,8 @@ def sync_confirmed_summary(target) -> None:
 def draft(session, target, language):
     sync_confirmed_summary(target)
     return teaser.draft(session, target, language)
+
+
+def draft_bilingual(session, target):
+    sync_confirmed_summary(target)
+    return [teaser.draft(session, target, lang, reuse_current_draft=True) for lang in teaser.LANGUAGES]

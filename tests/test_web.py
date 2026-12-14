@@ -225,6 +225,53 @@ def test_batch_upload_studio_and_pdf_export(app, db_url):
     assert exported.content.startswith(b"%PDF-")
 
 
+def test_studio_processes_batch_then_generates_both_drafts(app, db_url, monkeypatch):
+    from mamatch import upload_security
+    from mamatch.models import ExtractedField
+
+    dm = client(app, DM)
+    r = dm.post("/en/internal/targets", data={"code_name": "Project Workflow", "legal_name": "事务测试有限公司",
+                "province": "浙江", "sector": "machinery"}, follow_redirects=False)
+    mandate = r.headers["location"]
+    tid = int(mandate.rsplit("/", 1)[1])
+    studio = mandate + "/teaser-studio"
+    monkeypatch.setattr(upload_security, "scan", lambda doc: "error" if doc.filename == "blocked.txt" else "clean")
+    r = dm.post(mandate + "/documents/batch", data={"studio": "true", "kind": "financials"}, files=[
+        ("files", ("statement.txt", "单位：万元\n2025年度\n营业收入 12600\n净利润 1280".encode(), "text/plain")),
+        ("files", ("blocked.txt", "单位：万元\n2025年度\n营业收入 9000".encode(), "text/plain")),
+    ], follow_redirects=False)
+    assert r.headers["location"].startswith(studio + "?")
+    statement = _get(db_url, Document, filename="statement.txt")
+    blocked = _get(db_url, Document, filename="blocked.txt")
+    process = studio + "/documents/{}/process"
+    header = {"Accept": "application/json"}
+    assert dm.post(process.format(blocked.id), headers=header).json()["status"] == "error"
+    assert dm.post(process.format(statement.id), headers=header).json() == {
+        "status": "processed", "count": 2, "message": "Processed",
+    }
+    assert dm.post(process.format(statement.id), headers=header).json()["count"] == 0
+    assert client(app, SELLER).post(process.format(statement.id), headers=header).status_code == 403
+    dm.post(studio + "/draft", data={"language": "both"})
+    with db.session_scope(db_url) as check:
+        assert check.get(Target, tid).teasers == []
+        rows = check.scalars(select(ExtractedField).where(ExtractedField.target_id == tid)).all()
+        assert len(rows) == 2 and {f.document_id for f in rows} == {statement.id}
+        ids = [f.id for f in rows]
+    for field_id in ids:
+        dm.post(f"/en/internal/fields/{field_id}/review", data={"decision": "confirm", "studio": "true"})
+    for _ in range(2):
+        dm.post(studio + "/draft", data={"language": "both"})
+    with db.session_scope(db_url) as check:
+        drafts = check.get(Target, tid).teasers
+        assert len(drafts) == 2 and {d.language for d in drafts} == {"zh", "en"}
+        assert all(d.status == "draft" and d.seller_approved_at is None for d in drafts)
+        draft_ids = [d.id for d in drafts]
+    for teaser_id in draft_ids:
+        r = dm.get(f"/en/internal/teasers/{teaser_id}/pdf?preview=true")
+        assert r.headers["content-disposition"].startswith("inline;")
+        assert r.content.startswith(b"%PDF-")
+
+
 def test_seller_saves_questionnaire(app, db_url):
     jade = _get(db_url, Target, code_name="Project Jade")
     y = datacheck.years()[-1]

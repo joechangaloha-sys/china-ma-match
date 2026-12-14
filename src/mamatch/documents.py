@@ -463,6 +463,8 @@ def review(session: Session, f: ExtractedField, user: User, confirm: bool, value
     """Analyst decision. Confirming (optionally with a corrected value) writes it into the financials."""
     if confirm and not upload_security.usable(f.document):
         raise ValueError("文件尚未通过安全检查 File has not passed security checks.")
+    if value is not None and not math.isfinite(value):
+        raise ValueError("数值必须为有限数字 The value must be finite.")
     corrected = value is not None and abs(value - f.value) > 1e-9
     f.status = "confirmed" if confirm else "rejected"
     f.reviewed_by, f.reviewed_at = user.id, datetime.now(timezone.utc)
@@ -473,7 +475,8 @@ def review(session: Session, f: ExtractedField, user: User, confirm: bool, value
         fin[f.period] = {**fin.get(f.period, {}), f.field: f.value}
         f.target.financials = fin
         for other in f.target.fields:  # one confirmed figure per period and field
-            if other is not f and other.period == f.period and other.field == f.field and other.status == "proposed":
+            if (other is not f and other.period == f.period and other.field == f.field
+                    and other.status in {"proposed", "confirmed"}):
                 other.status = "rejected"
     auth.log(session, user, "field_review", target_id=f.target_id, document_id=f.document_id, field=f.field,
              period=f.period, decision=f.status, corrected=corrected)

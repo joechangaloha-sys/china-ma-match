@@ -8,6 +8,10 @@ Research brief for Kimi (26 Oct): `docs/kimi-handoff.md`; Kimi writes its findin
 
 Keep this file current after each meaningful piece of work (Joe's standing instruction).
 
+The Teaser Studio provides upload, sequential batch scanning and extraction, inline source
+review, generation of both language drafts and protected PDF preview and download. It
+leaves unusable files isolated and reuses drafts when the inputs and checks match.
+
 PR #36 follow-up: the teaser PDF now localises the transaction overview from existing saved
 teaser facts, including sector, province, financial bands and transaction type. Both editions
 use separators supported by their PDF fonts. The Linux acceptance run uses the committed
