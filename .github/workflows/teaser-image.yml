@@ -1,0 +1,31 @@
+name: Build pinned Easy Deal release image
+on:
+  push:
+    branches: [chatgpt/teaser-release-image]
+permissions:
+  contents: read
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: 16a1d6a3539ca206880593395864c24835af44c0
+      - name: Build and package without deployment configuration
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = 16a1d6a3539ca206880593395864c24835af44c0
+          docker build -t easydeal-beijing:16a1d6a .
+          docker run --rm --network none --entrypoint python easydeal-beijing:16a1d6a -c 'from mamatch.pdf_export import _chinese_font; assert _chinese_font() == "EasyDealChinese"'
+          mkdir release-image
+          docker save easydeal-beijing:16a1d6a | gzip -1 > release-image/easydeal-16a1d6a.tar.gz
+          cd release-image
+          sha256sum easydeal-16a1d6a.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: easydeal-16a1d6a-amd64
+          path: release-image
+          retention-days: 2
+          compression-level: 0
