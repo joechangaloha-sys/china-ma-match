@@ -1,0 +1,38 @@
+name: Teaser browser acceptance and demo
+on:
+  push:
+    branches: [chatgpt/teaser-browser-demo]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Build audited application
+        run: |
+          git diff --exit-code f22e82cdeb56ef6846094c195eff66db42adc9fc -- src Dockerfile demo_packages pyproject.toml uv.lock
+          docker build -t teaser-demo .
+      - name: Start isolated fictional environment
+        run: |
+          docker volume create teaser-browser-signatures
+          docker run --rm --user 0:0 --mount source=teaser-browser-signatures,target=/var/lib/clamav --entrypoint freshclam teaser-demo --stdout
+          docker run -d --name teaser-browser -p 127.0.0.1:7800:8080 --mount source=teaser-browser-signatures,target=/var/lib/clamav,readonly \
+            -e MAMATCH_DATABASE_URL=sqlite:////app/data/demo.db -e MAMATCH_DEMO_MODE=true -e MAMATCH_SEED_DEMO=true \
+            -e MAMATCH_SECURE_COOKIES=false -e MAMATCH_DEMO_ACCESS_KEY=workflow-staging-demo \
+            -e MAMATCH_CLAMSCAN_PATH=/usr/bin/clamscan teaser-demo
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:7800/health/ready
+      - name: Record the Chinese browser journey
+        run: |
+          npm install --no-save playwright@1.58.2
+          node scripts/record_teaser_demo.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: teaser-demo-frames
+          path: teaser-demo-frames
+          retention-days: 7
