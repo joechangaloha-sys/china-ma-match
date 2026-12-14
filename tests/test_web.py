@@ -160,6 +160,26 @@ def test_internal_pages_are_marked_internal(app, db_url):
         assert "Internal page for deal managers only" in c.get("/en"+url).text, url
 
 
+@pytest.mark.parametrize(("lang", "label"), [("en", "Create a Teaser"), ("zh", "创建项目简介")])
+def test_dashboard_teaser_launcher_opens_selected_studio(app, db_url, lang, label):
+    manager = client(app, DM)
+    project = _get(db_url, Target, code_name="Project Kiln")
+    shortcut = f"/{lang}/internal/teaser-studio"
+    for page in (f"/{lang}/internal", f"/{lang}/internal/dashboard"):
+        response = manager.get(page)
+        assert f'action="{shortcut}"' in response.text
+        assert f'<button type="submit">{label}</button>' in response.text
+        assert f'<option value="{project.id}">' in response.text
+
+    destination = f"/{lang}/internal/targets/{project.id}/teaser-studio"
+    params = {"target_id": project.id}
+    redirect = manager.get(shortcut, params=params, follow_redirects=False)
+    assert redirect.status_code == 303 and redirect.headers["location"] == destination
+    assert manager.get(destination).status_code == 200
+    assert manager.get(shortcut, params={"target_id": 0}).status_code == 404
+    assert client(app, SELLER).get(shortcut, params=params).status_code == 403
+
+
 # ---------------------------------------------------------------- seller portal
 
 def test_seller_portal_hides_plans_demand_and_buyer_names(app, db_url):
