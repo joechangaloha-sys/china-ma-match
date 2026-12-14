@@ -2,6 +2,16 @@
 
 ## Scope and control model
 
+In a mandate's Teaser Studio, upload the documents, then select **Scan and extract batch**. The workspace
+processes files sequentially, one request at a time, as long as the page stays open. Each completed file
+keeps its results if the browser closes. Rerun the batch to continue. Previously cleared files keep their
+scan state and duplicate extraction results are skipped. A failed scan leaves that document unavailable.
+
+Refresh the results, confirm or reject individual source figures, and select **Draft both editions**.
+The latest source year needs confirmed revenue and net profit. Repeating the action with identical
+inputs reuses the latest draft in each language. The drafts are available for PDF preview and download.
+Claim-level evidence review, re-identification checks and seller approval still govern release.
+
 The studio extends the existing seller-document workflow; it does not bypass it. Every file is format-validated,
 stored with mode `0600` under quarantine, scanned by the configured local ClamAV service, integrity-checked before
 use, and audit-logged. A failed, unavailable or stale scanner leaves the file unusable. No confidential document
