@@ -8,6 +8,11 @@ Research brief for Kimi (26 Oct): `docs/kimi-handoff.md`; Kimi writes its findin
 
 Keep this file current after each meaningful piece of work (Joe's standing instruction).
 
+PR #36 follow-up: the teaser PDF now localises the transaction overview from existing saved
+teaser facts, including sector, province, financial bands and transaction type. Both editions
+use separators supported by their PDF fonts. The Linux acceptance run uses the committed
+exporter for both fictional companies and checks the four outputs in Poppler.
+
 ## Teaser Studio follow-up — 14 December 2026
 
 PR #36 adds an evidence-linked transcription flow for handwriting and unclear scans, a bounded local
