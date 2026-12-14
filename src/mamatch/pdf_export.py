@@ -1,5 +1,6 @@
 """Professional, deterministic bilingual teaser PDF export."""
 from io import BytesIO
+from pathlib import Path
 import re
 from xml.sax.saxutils import escape
 
@@ -10,6 +11,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate, Paragraph, Spacer, Table, TableStyle
 
 from . import i18n
@@ -30,6 +32,22 @@ FACT_LABELS = {
 }
 SECTOR_EN = {zh: en for zh, en, _ in SECTORS.values()}
 CJK = re.compile(r"[\u3000-\u303f\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]")
+
+
+def _chinese_font():
+    # Embed a subset so readers do not need the font installed on their own system.
+    name = "EasyDealChinese"
+    if name in pdfmetrics.getRegisteredFontNames():
+        return name
+    for path in ("/usr/share/fonts/truetype/arphic/uming.ttc", "/System/Library/Fonts/Supplemental/Songti.ttc"):
+        if Path(path).is_file():
+            pdfmetrics.registerFont(TTFont(name, path, subfontIndex=0))
+            return name
+    # Keep the previous behavior for installations outside the standard image without a CJK font.
+    name = "STSong-Light"
+    if name not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(UnicodeCIDFont(name))
+    return name
 
 
 def _overview_rows(facts, language):
@@ -56,13 +74,8 @@ def _overview_rows(facts, language):
 
 def teaser_pdf(artifact) -> bytes:
     language = artifact.language
-    font = "STSong-Light" if language == "zh" else "Times-Roman"
+    font = _chinese_font() if language == "zh" else "Times-Roman"
     bold = font if language == "zh" else "Times-Bold"
-    if language == "zh":
-        try:
-            pdfmetrics.registerFont(UnicodeCIDFont(font))
-        except KeyError:
-            pass
     buffer = BytesIO()
 
     def decorate(canvas, doc):

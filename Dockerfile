@@ -10,7 +10,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends poppler-utils clamav libgl1 libglib2.0-0 \
+    && apt-get install -y --no-install-recommends poppler-utils clamav libgl1 libglib2.0-0 fonts-arphic-uming \
     && rm -rf /var/lib/apt/lists/*
 
 # Package index for pip and uv. Defaults to PyPI; the Beijing server passes Tencent's mirror

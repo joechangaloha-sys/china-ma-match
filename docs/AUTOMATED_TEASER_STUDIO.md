@@ -59,6 +59,10 @@ idempotent extraction, confirmation gating, anonymisation and valid PDF generati
 
 ## Limitations
 
+The standard Docker image installs AR PL UMing and embeds its Chinese font subset in teaser PDFs.
+Outside Docker, the exporter uses the same font at its Debian package path or the system Songti font on macOS.
+On other installs, the legacy Chinese PDF fallback depends on the viewer's CJK fonts.
+
 - For handwriting or unclear scans, open the security-cleared original and use the studio transcription form.
   Enter the printed amount and unit, fiscal year, page and source wording. Confirm the proposal in the
   mandate document review table. Automatic Chinese handwriting recognition remains unverified.
