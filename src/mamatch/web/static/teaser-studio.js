@@ -47,10 +47,11 @@ if (studio) {
   const forms = Array.from(studio.querySelectorAll("[data-process-document]"));
   const progress = studio.querySelector("[data-process-progress]");
   const review = studio.querySelector("[data-review-results]");
+  const workingDraft = studio.querySelector("[data-working-draft]");
   const pending = () => forms.filter(form => form.hasAttribute("data-pending"));
 
   async function processQueue(queue) {
-    if (!queue.length) return;
+    if (!queue.length) return true;
     run.disabled = true;
     review.hidden = true;
     const buttons = [...studio.querySelectorAll("form button")];
@@ -74,8 +75,10 @@ if (studio) {
         if (!["error", "quarantined"].includes(result.status)) delete form.dataset.pending;
       }
       progress.textContent = "";
+      return true;
     } catch {
       progress.textContent = studio.dataset.failure;
+      return false;
     } finally {
       const destination = new URL(review.href);
       destination.searchParams.set("processed", Date.now());
@@ -92,8 +95,12 @@ if (studio) {
   const current = new URL(location.href);
   if (current.searchParams.has("batch")) {
     const ids = new Set(current.searchParams.get("batch").split(","));
+    const openDraft = current.searchParams.get("draft_after_batch") === "true";
     current.searchParams.delete("batch");
+    current.searchParams.delete("draft_after_batch");
     history.replaceState(null, "", current);
-    processQueue(pending().filter(form => ids.has(form.dataset.processDocument)));
+    processQueue(pending().filter(form => ids.has(form.dataset.processDocument))).then(complete => {
+      if (complete && openDraft) location.assign(workingDraft.href);
+    });
   }
 }

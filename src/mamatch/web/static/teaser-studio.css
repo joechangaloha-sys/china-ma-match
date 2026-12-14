@@ -35,6 +35,19 @@
 .studio-upload-actions details label { margin: 8px 0; }
 .studio-workspace summary { cursor: pointer; color: var(--navy); font-weight: 600; }
 .studio-note { color: var(--muted); margin: 12px 0 0; font-size: .85rem; }
+.studio-working { border-top: 3px solid var(--navy); }
+.studio-working header .studio-status { display: inline-block; margin: 0 0 10px; }
+.studio-working > h3 { margin: 14px 0 6px; font-size: 1.3rem; }
+.studio-working-profile { background: var(--wash); padding: 4px 15px; margin: 16px 0; }
+.studio-working-profile div { display: grid; grid-template-columns: minmax(9rem, 22%) 1fr; padding: 8px 0; gap: 8px 14px; }
+.studio-working-profile div + div { border-top: 1px solid var(--rule); }
+.studio-working-profile dt { font-weight: 600; }
+.studio-working-profile dd { margin: 0; overflow-wrap: anywhere; }
+.studio-working-financials { margin-bottom: 16px; }
+.studio-working-financials table { min-width: 440px; }
+.studio-working-financials th { white-space: normal; }
+.studio-working-state { display: block; font-size: .78rem; color: var(--muted); }
+.studio-working-link { display: inline-block; margin-right: 12px; font-size: .9rem; }
 .studio-documents { margin-top: 24px; }
 .studio-row-heading { justify-content: space-between; }
 .studio-row-heading h3 { margin: 0; font-size: 1.16rem; }
@@ -58,9 +71,12 @@
 .studio-source { margin: 8px 0 12px; }
 .studio-source code { white-space: pre-wrap; }
 .studio-source button { padding: 5px 9px; font-size: .76rem; }
+.studio-correction { margin-top: 6px; }
+.studio-correction form { align-items: end; }
 .studio-card .actions { gap: 8px; }
 .studio-card .teaser .button { white-space: normal; }
 @media (max-width: 640px) {
+  .studio-working-profile div { grid-template-columns: 1fr; gap: 2px; }
   .studio-page header.bar .who form { display: inline-flex; width: auto; }
   .studio-page header.bar .who { margin-left: auto; flex-wrap: wrap; justify-content: end; }
   .studio-workspace { gap: 15px; }

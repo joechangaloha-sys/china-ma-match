@@ -2,8 +2,8 @@
 {% block title %}{{ T('智能项目简介构建工作台','Intelligent Teaser Construction Studio') }}{% endblock %}
 {% block page_class %} studio-page{% endblock %}
 {% block page_assets %}
-<link rel="stylesheet" href="/static/teaser-studio.css?v=mixed-1">
-<script src="/static/teaser-studio.js?v=mixed-1" defer></script>
+<link rel="stylesheet" href="/static/teaser-studio.css?v=review-draft-1">
+<script src="/static/teaser-studio.js?v=review-draft-1" defer></script>
 {% endblock %}
 {% block body %}
 <div class="studio-workspace">
@@ -42,7 +42,8 @@
       <p data-upload-error role="alert" hidden></p>
     </div>
     <div class="studio-upload-actions">
-      <button type="submit">{{ T('上传并识别','Upload and identify') }}</button>
+      <button type="submit" name="working_draft" value="true">{{ T('上传并生成待复核草稿','Upload and create a review draft') }}</button>
+      <button type="submit" class="ghost">{{ T('上传并识别','Upload and identify') }}</button>
       <details>
         <summary>{{ T('手动指定类型','Set a document type') }}</summary>
         <label>{{ T('本批资料类型','Document type for this batch') }}
@@ -65,6 +66,7 @@
     </div>
     <p data-process-progress role="status" aria-live="polite" class="studio-progress"></p>
     <a data-review-results hidden href="{{ P }}{{ I }}/targets/{{ t.id }}/teaser-studio#studio-reconciliation">{{ T('查看提取结果','View extracted figures') }} →</a>
+    <a class="studio-working-link" data-working-draft href="{{ P }}{{ I }}/targets/{{ t.id }}/teaser-studio?working_draft=true#studio-working-draft">{{ T('查看待复核草稿','Open the review draft') }} →</a>
     <ul class="studio-document-list">
       {% for doc in t.documents %}
       {% set cleared = doc.id in analysis.usable_ids %}
@@ -121,6 +123,61 @@
   {% endif %}
 </section>
 
+{% if working %}
+<section class="studio-card studio-working" id="studio-working-draft">
+  <header>
+    <p class="studio-status">{{ T('仅供内部复核 · 暂不可对外发送','Internal review only · circulation blocked') }}</p>
+    <h2>{{ T('待复核的匿名项目简介','Anonymised review draft') }}</h2>
+    <p class="studio-intro">{{ T('基于通过安全扫描的资料生成。待核数值仅供本页预览。请在财务复核区逐项确认后，再生成可导出的版本。',
+                                   'Built from security-cleared files. Proposed figures are shown here for review. Confirm them against the sources before generating an exportable version.') }}</p>
+  </header>
+  {% if working.pending_documents %}
+  <p class="studio-note">{{ T('部分文件尚未通过扫描。请查看资料区中的处理状态。','Some files have not passed scanning. Check their status in the documents section.') }}</p>
+  {% endif %}
+  <h3>{{ working.body.headline }}</h3>
+  {% if working.body.summary %}<p>{{ working.body.summary }}</p>{% endif %}
+  {% for item in working.body.highlights %}<p>{{ item }}</p>{% endfor %}
+  {% if working.profile %}
+  <dl class="studio-working-profile">
+    {% for item in working.profile %}<div><dt>{{ item.label }}</dt><dd>{{ item.text }}</dd></div>{% endfor %}
+  </dl>
+  {% endif %}
+  {% if working.years %}
+  <div class="tbl studio-working-financials" tabindex="0" role="region" aria-label="{{ T('待复核财务区间','Financial ranges for review') }}">
+    <table>
+      <thead><tr><th scope="col">{{ T('财务指标','Financial measure') }}</th>
+        {% for year in working.years %}<th scope="col">{{ year }}</th>{% endfor %}
+      </tr></thead>
+      <tbody>
+      {% for key, caption in working.metrics.items() %}
+      <tr><th scope="row">{{ L(caption) }}</th>
+        {% for cells in working.years.values() %}
+        {% set cell = cells[key] %}
+        <td>
+          {% if cell.band %}<strong>{{ cell.band }}</strong>{% endif %}
+          <span class="studio-working-state">
+            {% if cell.status == 'missing' %}{{ T('缺少资料','Missing source') }}
+            {% elif cell.status == 'check' %}{{ T('差异或异常待核','Needs investigation') }}
+            {% elif cell.status == 'confirmed' %}{{ T('已确认','Confirmed') }}
+            {% else %}{{ T('待复核','To review') }}{% endif %}
+          </span>
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="studio-note">{{ T('暂缺可用于预览的财务数值。补充财务报表或税表后，可返回查看更新的草稿。','Financial figures are missing from this draft. Add financial statements or tax returns and reopen it after processing.') }}</p>
+  {% endif %}
+  <div class="actions">
+    <a class="button" href="#studio-reconciliation">{{ T('复核数值及原始资料','Review figures and original sources') }}</a>
+    <a class="button ghost" href="#studio-export">{{ T('生成已复核版本','Generate after review') }}</a>
+  </div>
+</section>
+{% endif %}
+
 <section class="studio-card" id="studio-reconciliation">
   <h2>{{ T('三年财务复核','Three-year financial review') }}</h2>
   {% if analysis.reconciled %}
@@ -134,9 +191,24 @@
         {% if source.status == 'proposed' %}
         <form method="post" class="inline" action="{{ P }}{{ I }}/fields/{{ source.id }}/review">
           <input type="hidden" name="studio" value="true">
+          {% if working %}<input type="hidden" name="working_draft" value="true">{% endif %}
           <button class="ghost" name="decision" value="confirm">{{ T('确认此数值','Confirm this figure') }}</button>
           <button class="ghost" name="decision" value="reject">{{ T('驳回此数值','Reject this figure') }}</button>
         </form>
+        {% if working %}
+        <details class="studio-correction">
+          <summary>{{ T('更正并确认','Correct and confirm') }}</summary>
+          <form method="post" class="inline" action="{{ P }}{{ I }}/fields/{{ source.id }}/review">
+            <input type="hidden" name="studio" value="true">
+            <input type="hidden" name="working_draft" value="true">
+            <input type="hidden" name="decision" value="confirm">
+            <label>{{ T('更正值（人民币百万元）','Corrected amount (RMB m)') }}
+              <input name="value" type="number" step="any" inputmode="decimal" required>
+            </label>
+            <button class="ghost">{{ T('确认更正值','Confirm correction') }}</button>
+          </form>
+        </details>
+        {% endif %}
         {% endif %}
       </div>{% endfor %}</details></td></tr>
     {% endfor %}
