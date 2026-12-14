@@ -25,11 +25,14 @@ jobs:
             -e MAMATCH_DATABASE_URL=sqlite:////app/data/demo.db -e MAMATCH_DEMO_MODE=true -e MAMATCH_SEED_DEMO=true \
             -e MAMATCH_SECURE_COOKIES=false -e MAMATCH_DEMO_ACCESS_KEY=workflow-staging-demo \
             -e MAMATCH_CLAMSCAN_PATH=/usr/bin/clamscan teaser-demo
-          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:7800/health/ready
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:7800/health/ready
       - name: Record the Chinese browser journey
         run: |
           npm install --no-save playwright@1.58.2
           node scripts/record_teaser_demo.mjs
+      - name: Test server diagnostics
+        if: failure()
+        run: docker logs teaser-browser --tail 80
       - uses: actions/upload-artifact@v4
         if: always()
         with:
