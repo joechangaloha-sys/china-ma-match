@@ -271,6 +271,12 @@ def test_studio_processes_batch_then_generates_both_drafts(app, db_url, monkeypa
         r = dm.get(f"/en/internal/teasers/{teaser_id}/pdf?preview=true")
         assert r.headers["content-disposition"].startswith("inline;")
         assert r.content.startswith(b"%PDF-")
+        extended = f"/en/internal/teasers/{teaser_id}/pdf?institutional=true"
+        exported = dm.get(extended)
+        assert exported.headers["content-disposition"].startswith("attachment;")
+        assert "-institutional.pdf" in exported.headers["content-disposition"]
+        assert exported.content.startswith(b"%PDF-")
+        assert client(app, SELLER).get(extended).status_code == 403
 
 
 def test_seller_saves_questionnaire(app, db_url):

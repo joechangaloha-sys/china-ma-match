@@ -133,6 +133,29 @@ def test_demo_mode_requires_a_real_passcode(monkeypatch):
         config.validate_runtime()
 
 
+def test_short_demo_code_uses_separate_signing_key_and_limits_attempts(demo_app, monkeypatch):
+    monkeypatch.setattr("mamatch.web.demo.monotonic", lambda: 1000.0)
+    monkeypatch.setattr(config, "DEMO_ACCESS_KEY", "AB7C5X9D")
+    monkeypatch.setattr(config, "DEMO_COOKIE_KEY", "")
+    with pytest.raises(RuntimeError, match="MAMATCH_DEMO_COOKIE_KEY"):
+        config.validate_runtime()
+    monkeypatch.setattr(config, "DEMO_COOKIE_KEY", "independent-test-key-" * 3)
+    config.validate_runtime()
+    c = TestClient(demo_app, follow_redirects=False)
+    accepted = c.post("/en/demo-access", data={"access_key": config.DEMO_ACCESS_KEY, "next": "/login"})
+    assert accepted.status_code == 303
+    assert c.get("/en/login").status_code == 200
+    assert valid_cookie(c.cookies.get("mm_demo_access"))
+    monkeypatch.setattr(config, "DEMO_ACCESS_KEY", "K4QU7H9D")
+    assert not valid_cookie(c.cookies.get("mm_demo_access"))
+    c.cookies.clear()
+    for _ in range(7):
+        assert c.post("/en/demo-access", data={"access_key": "invalid"}).status_code == 200
+    blocked = c.post("/en/demo-access", data={"access_key": "invalid"})
+    assert blocked.status_code == 429
+    assert blocked.headers["retry-after"] == "60"
+
+
 def test_standalone_kimi_teaser_and_assets_need_passcode_in_demo_mode(demo_app, monkeypatch):
     c = TestClient(demo_app, follow_redirects=False)
     protected = ['/teaser-demo/', '/teaser-demo/assets/app.js', '/teaser-demo/assets/styles.css',
@@ -405,7 +428,7 @@ def test_access_code_then_one_click_role(demo_app, email, home):
     assert entered.status_code == 303
     chooser = c.get("/en/login")
     assert chooser.status_code == 200 and "Choose a role to try" in chooser.text
-    assert 'type="password"' not in chooser.text and 'href="/en/login?email=1"' in chooser.text
+    assert 'type="password"' not in chooser.text and 'href="/en/login?email=1"' not in chooser.text
     signed_in = c.post("/en/demo-role", data={"email": email})
     assert signed_in.status_code == 303 and signed_in.headers["location"].endswith(home)
     page = c.get(signed_in.headers["location"], follow_redirects=True)
@@ -425,6 +448,8 @@ def test_demo_role_only_for_listed_demo_accounts(demo_app, monkeypatch):
     for email in ("buyer.pending@demo.mamatch.test", "someone@example.com", ""):
         assert c.post("/en/demo-role", data={"email": email}).status_code == 404
     email_form = c.get("/en/login?email=1")
-    assert email_form.status_code == 200 and 'type="password"' in email_form.text
+    assert email_form.status_code == 200 and 'type="password"' not in email_form.text
+    assert 'Choose a role to try' in email_form.text
     monkeypatch.setattr(config, "DEMO_MODE", False)
     assert c.post("/en/demo-role", data={"email": "dm@demo.mamatch.test"}).status_code == 404
+    assert 'type="password"' in c.get("/en/login").text

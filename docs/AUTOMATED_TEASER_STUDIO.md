@@ -9,7 +9,10 @@ scan state and duplicate extraction results are skipped. A failed scan leaves th
 
 Refresh the results, confirm or reject individual source figures, and select **Draft both editions**.
 The latest source year needs confirmed revenue and net profit. Repeating the action with identical
-inputs reuses the latest draft in each language. The drafts are available for PDF preview and download.
+inputs reuses the latest draft in each language. Each saved draft offers two PDF previews and downloads: a brief and an institutional edition.
+The institutional edition separates the investment, financial and business overview from the
+transaction structure and buyer profile. It uses the saved anonymised snapshot and known transaction
+labels. It omits exact figures, unknown terms and private authoring evidence.
 Claim-level evidence review, re-identification checks and seller approval still govern release.
 
 The studio extends the existing seller-document workflow; it does not bypass it. Every file is format-validated,

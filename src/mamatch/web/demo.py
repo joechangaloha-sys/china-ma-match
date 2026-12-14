@@ -10,6 +10,7 @@ role, object and workflow permissions still apply. No real data should be used i
 import hashlib
 import hmac
 import time
+from time import monotonic
 from urllib.parse import quote
 from xml.etree import ElementTree
 
@@ -28,7 +29,12 @@ CRAWL_FILES = ("/robots.txt", "/sitemap.xml")
 
 
 def _signature(expires: int) -> str:
-    return hmac.new(config.DEMO_ACCESS_KEY.encode(), f"mamatch-demo:{expires}".encode(), hashlib.sha256).hexdigest()
+    key = config.DEMO_COOKIE_KEY or config.DEMO_ACCESS_KEY
+    message = f"mamatch-demo:{expires}"
+    if config.DEMO_COOKIE_KEY:
+        # Make a passcode rotation expire any earlier gate cookies.
+        message += f":{config.DEMO_ACCESS_KEY}"
+    return hmac.new(key.encode(), message.encode(), hashlib.sha256).hexdigest()
 
 
 def valid_cookie(value: str | None, now: int | None = None) -> bool:
@@ -56,6 +62,22 @@ class DemoAccess:
 
     def __init__(self, app):
         self.app = app
+        self.code_window = -1
+        self.code_attempts: dict[str, int] = {}
+
+    def allow_code_attempt(self, request: Request) -> bool:
+        window = int(monotonic()) // 60
+        if window != self.code_window:
+            self.code_window = window
+            self.code_attempts.clear()
+        peer = request.client.host if request.client else "unknown"
+        if peer not in self.code_attempts and len(self.code_attempts) >= 4096:
+            return False
+        attempts = self.code_attempts.get(peer, 0)
+        if attempts >= 8:
+            return False
+        self.code_attempts[peer] = attempts + 1
+        return True
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or not config.DEMO_MODE:
@@ -79,6 +101,15 @@ class DemoAccess:
             response = RedirectResponse(f"/{get_lang(request)}/introduction", status_code=302,
                                         headers={"Cache-Control": "no-store", "Vary": "Cookie, Accept-Language"})
             await response(scope, receive, send)
+            return
+        if (path == "/demo-access" and request.method == "POST" and not has_code
+                and config.short_demo_code() and not self.allow_code_attempt(request)):
+            response = PlainTextResponse(
+                ("尝试次数过多，请稍后重试。" if get_lang(request) == "zh"
+                 else "Too many attempts. Please try again shortly."),
+                status_code=429, headers={"Retry-After": "60", "Cache-Control": "no-store"},
+            )
+            await response(scope, receive, send_noindex)
             return
         if self.is_open(scope["method"], path) or has_code:
             await self.app(scope, receive, send_noindex)

@@ -17,6 +17,15 @@ teaser facts, including sector, province, financial bands and transaction type. 
 use separators supported by their PDF fonts. The Linux acceptance run uses the committed
 exporter for both fictional companies and checks the four outputs in Poppler.
 
+## Institutional PDF and streamlined demo entry
+
+Branch `chatgpt/institutional-teaser-export` adds a two-page institutional export alongside the
+brief, with the same bilingual layout and protected download route. Both formats use the saved
+anonymised version. The institutional format includes financial ranges and controlled transaction
+terms and omits unsupported terms. Demo sign-in now presents only role choices; an eight-character
+demo passcode is allowed with an independent cookie-signing key and limited submission attempts.
+Rotating the live demo passcode is a separate configuration operation.
+
 ## Teaser Studio follow-up — 14 December 2026
 
 PR #36 adds an evidence-linked transcription flow for handwriting and unclear scans, a bounded local

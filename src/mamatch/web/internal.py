@@ -446,12 +446,15 @@ def teaser_studio_draft(target_id: int, request: Request, language: str = Form("
 
 
 @router.get("/teasers/{teaser_id}/pdf")
-def teaser_pdf(teaser_id: int, preview: bool = False, user: User = Depends(dm), s: Session = Depends(get_session)):
+def teaser_pdf(teaser_id: int, preview: bool = False, institutional: bool = False,
+               user: User = Depends(dm), s: Session = Depends(get_session)):
     artifact = s.get(Teaser, teaser_id) or not_found()
-    auth.log(s, user, "teaser_pdf_export", target_id=artifact.target_id, teaser_id=artifact.id)
+    auth.log(s, user, "teaser_pdf_export", target_id=artifact.target_id, teaser_id=artifact.id,
+             edition="institutional" if institutional else "brief")
     safe_code = re.sub(r"[^A-Za-z0-9_-]+", "-", artifact.target.code_name).strip("-")[:60] or "Teaser"
-    filename = f"Easy-Deal-{safe_code}-{artifact.language}-v{artifact.version}.pdf"
-    return Response(pdf_export.teaser_pdf(artifact), media_type="application/pdf",
+    edition = "-institutional" if institutional else ""
+    filename = f"Easy-Deal-{safe_code}-{artifact.language}-v{artifact.version}{edition}.pdf"
+    return Response(pdf_export.teaser_pdf(artifact, institutional=institutional), media_type="application/pdf",
                     headers={"Content-Disposition": f'{"inline" if preview else "attachment"}; filename="{filename}"',
                              "Cache-Control": "no-store"})
 

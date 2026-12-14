@@ -1,6 +1,7 @@
 """Runtime settings, read from the environment (see .env.example)."""
 
 import os
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,9 +29,14 @@ DEMO_GUIDE = False
 # Isolated dynamic demo: passcode gate, fictional seed and noindex headers. Disabled by default.
 DEMO_MODE = os.environ.get("MAMATCH_DEMO_MODE", "").lower() in ("1", "true", "yes")
 DEMO_ACCESS_KEY = os.environ.get("MAMATCH_DEMO_ACCESS_KEY", "")
+DEMO_COOKIE_KEY = os.environ.get("MAMATCH_DEMO_COOKIE_KEY", "")
 DEMO_ACCESS_HOURS = int(os.environ.get("MAMATCH_DEMO_ACCESS_HOURS", "12"))
 SEED_DEMO = os.environ.get("MAMATCH_SEED_DEMO", "").lower() in ("1", "true", "yes")
 SECURE_COOKIES = os.environ.get("MAMATCH_SECURE_COOKIES", "").lower() in ("1", "true", "yes")
+
+
+def short_demo_code() -> bool:
+    return len(DEMO_ACCESS_KEY) < 12
 
 
 def validate_runtime() -> None:
@@ -42,8 +48,12 @@ def validate_runtime() -> None:
             Fernet(MFA_ENCRYPTION_KEY.encode())
         except (ValueError, TypeError):
             raise RuntimeError('MFA requires a valid persistent encryption key')
-    if DEMO_MODE and len(DEMO_ACCESS_KEY) < 12:
-        raise RuntimeError("MAMATCH_DEMO_ACCESS_KEY must contain at least 12 characters in demo mode")
+    if DEMO_MODE and short_demo_code():
+        if not re.fullmatch(r"[A-HJ-NP-Z2-9]{8}", DEMO_ACCESS_KEY) or len(DEMO_COOKIE_KEY) < 32:
+            raise RuntimeError(
+                "MAMATCH_DEMO_ACCESS_KEY must contain at least 12 characters, "
+                "or eight unambiguous letters/digits with a separate 32-character MAMATCH_DEMO_COOKIE_KEY"
+            )
     if DEMO_MODE and not 1 <= DEMO_ACCESS_HOURS <= 168:
         raise RuntimeError("MAMATCH_DEMO_ACCESS_HOURS must be between 1 and 168")
     if SEED_DEMO and not DEMO_MODE:
