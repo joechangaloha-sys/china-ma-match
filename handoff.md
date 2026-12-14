@@ -46,7 +46,8 @@ Local Chrome verified the three-year fictional Orchid workflow in Chinese. Full 
 
 The deal-manager dashboard and landing page show a 66-second Chinese Orchid video beside the teaser launcher.
 It covers batch upload, the private draft, three-year review, and the Chinese institutional PDF export. The
-same-site video uses the deal-manager access check and supports byte ranges for playback and seeking.
+same-site video uses the deal-manager access check and supports byte ranges for playback and seeking. Full regression: 262 passed.
+[PR #43](https://github.com/joechangaloha-sys/china-ma-match/pull/43).
 
 ## Three-year institutional teaser and source-backed company profile
 
