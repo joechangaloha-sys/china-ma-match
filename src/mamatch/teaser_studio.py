@@ -4,11 +4,128 @@ This module never invents or silently promotes a number. Proposed values remain
 proposed until an analyst confirms them through the existing review control.
 """
 from collections import defaultdict
+import math
 
 from . import datacheck, documents, teaser, upload_security
+from .taxonomy import DEAL_TYPES, FOUNDER_TRANSITION, SALE_REASONS
 
 
 CORE_FIELDS = ("revenue", "accounting_profit", "net_profit", "taxable_income")
+
+
+PROFILE_FIELDS = {
+    "licence": ("营业执照摘要（仅主体类型与业务范围）", "Licence summary (entity type and business scope only)"),
+    "ownership": ("股权结构摘要（不含股东身份）", "Ownership summary (no shareholder identities)"),
+    "business": ("主营业务、产品与服务", "Business, products and services"),
+    "history": ("发展历程（使用大致时期）", "Business history (approximate periods)"),
+    "customers": ("主要客户类型与集中度", "Major customer segments and concentration"),
+    "customer_changes": ("客户结构变化", "Changes in the customer base"),
+    "customer_tenure": ("主要客户合作年限", "Length of major customer relationships"),
+    "competition": ("本地市场竞争与差异化", "Local competition and differentiation"),
+    "debt_note": ("债务摘要（仅金额区间及一般条款）", "Debt overview (ranges and general terms only)"),
+}
+DEBT_TYPES = {
+    "banks": ("银行", "Banks"), "soes": ("国有企业", "State-owned enterprises"),
+    "corporates": ("其他企业", "Other corporates"),
+}
+DEBT_STATUS = {"outstanding": ("有存续债务", "Debt outstanding"),
+               "none": ("无存续债务", "No outstanding debt")}
+HISTORIC_METRICS = {
+    "revenue": teaser.REVENUE_EDGES, "accounting_profit": teaser.PROFIT_EDGES,
+    "net_profit": teaser.PROFIT_EDGES,
+}
+
+
+def save_profile(target, form):
+    from . import reid
+
+    profile = {lang: {key: str(form.get(f"{key}_{lang}", "")).strip()
+                      for key in PROFILE_FIELDS if str(form.get(f"{key}_{lang}", "")).strip()}
+               for lang in teaser.LANGUAGES}
+    for lang, content in profile.items():
+        if any(len(value) > 450 for value in content.values()):
+            raise ValueError("length")
+        if lang == "en" and any(teaser.CJK.search(value) for value in content.values()):
+            raise ValueError("language")
+    status = form.get("debt_status")
+    if status in DEBT_STATUS:
+        profile["debt_status"] = status
+    if status == "outstanding":
+        profile["debt_types"] = [kind for kind in DEBT_TYPES if kind in form.getlist("debt_type")]
+    else:
+        for lang in teaser.LANGUAGES:
+            profile[lang].pop("debt_note", None)
+    if (any(profile[lang].keys() & {"licence", "ownership"} for lang in teaser.LANGUAGES)
+            and not any(doc.kind in {"license", "ownership"} and upload_security.usable(doc)
+                        for doc in target.documents)):
+        raise ValueError("licence_source")
+    if reid.check(target, profile)[1]:
+        raise ValueError("identifiers")
+    terms = {}
+    for key, vocabulary in (("deal_type", DEAL_TYPES), ("sale_reason", SALE_REASONS),
+                            ("founder_transition", FOUNDER_TRANSITION)):
+        field = f"teaser_{key}"
+        if field in form:
+            choice = form.get(field)
+            if choice not in {*vocabulary, ""}:
+                raise ValueError("terms")
+            terms[key] = choice
+    if "teaser_founded_year" in form:
+        raw_year = str(form.get("teaser_founded_year", "")).strip()
+        if raw_year and (not raw_year.isascii() or not raw_year.isdigit()
+                         or len(raw_year) != 4 or not 1900 <= int(raw_year) <= int(datacheck.years()[-1]) + 1):
+            raise ValueError("year")
+        terms["founded_year"] = int(raw_year) if raw_year else None
+    for key, value in terms.items():
+        setattr(target, key, value)
+    target.disclosures = {**(target.disclosures or {}), "teaser_profile": profile}
+
+
+def institutional_profile(target, language):
+    saved = (target.disclosures or {}).get("teaser_profile") or {}
+    content = dict(saved.get(language, {}))
+    status = saved.get("debt_status")
+    if status in DEBT_STATUS:
+        content["debt_status"] = DEBT_STATUS[status][language == "en"]
+    if status == "outstanding":
+        types = [DEBT_TYPES[key][language == "en"] for key in saved.get("debt_types", ()) if key in DEBT_TYPES]
+        if types:
+            content["creditors"] = ("、" if language == "zh" else "; ").join(types)
+    return content
+
+
+def institutional_history(target):
+    """Return three consecutive evidence-backed years as disclosure bands."""
+    eligible = {doc.id for doc in target.documents if doc.kind in {"tax", "financials"}
+                and upload_security.usable(doc)}
+    grouped = defaultdict(list)
+    for row in target.fields:
+        if (row.document_id in eligible and row.field in HISTORIC_METRICS and row.status != "rejected"
+                and len(row.period or "") == 4 and row.period.isascii() and row.period.isdigit()
+                and math.isfinite(row.value)):
+            grouped[(int(row.period), row.field)].append(row)
+    if not grouped:
+        return []
+    latest = max(year for year, _ in grouped)
+    history = []
+    for year in range(latest - 2, latest + 1):
+        bands = {"year": year}
+        for key, edges in HISTORIC_METRICS.items():
+            candidates = grouped.get((year, key), ())
+            if not candidates or not any(row.status == "confirmed" for row in candidates):
+                continue
+            values = [row.value for row in candidates]
+            if max(values) - min(values) > max(max(abs(value) for value in values) * .01, .01):
+                continue
+            source = max((row for row in candidates if row.status == "confirmed"),
+                         key=lambda row: (row.document.kind == "tax", row.confidence, row.id))
+            if key == "revenue" and source.value < 0:
+                continue
+            bands[key] = teaser.band(source.value, edges, "百万元")
+        if not {"revenue", "net_profit"} <= bands.keys():
+            return []
+        history.append(bands)
+    return history
 
 
 def analyse(target) -> dict:

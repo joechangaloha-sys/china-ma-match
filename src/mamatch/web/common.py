@@ -175,4 +175,5 @@ def save_data(t: Target, form) -> None:
         else:
             disc[key] = v or None
     t.financials = fin
-    t.disclosures = {k: v for k, v in disc.items() if v is not None}
+    t.disclosures = {**{k: v for k, v in (t.disclosures or {}).items() if k not in datacheck.DISCLOSURES},
+                     **{k: v for k, v in disc.items() if v is not None}}

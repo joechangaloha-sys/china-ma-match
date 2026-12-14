@@ -96,6 +96,55 @@
 <section class="panel">
   <h2>4. {{ T('生成及导出匿名项目简介','Draft and export anonymised teaser') }}</h2>
   <p>{{ T('生成前必须确认最近年度营业收入和净利润。系统沿用现有匿名化及再识别检查；生成后仍须完成证据审核、项目负责人批准及卖方确认。','Latest-year revenue and net profit must be confirmed first. Existing anonymisation and re-identification checks apply; evidence review, deal-manager approval and seller confirmation remain mandatory.') }}</p>
+  {% set profile = (t.disclosures or {}).get('teaser_profile', {}) %}
+  <details id="teaser-profile" {{ 'open' if profile else '' }}>
+    <summary>{{ T('编辑机构版业务与债务资料','Edit business and debt disclosures') }}</summary>
+    <p>{{ T('仅录入已核实、可匿名披露的资料。营业执照及股权说明仅供核验；请勿填写名称、注册编号、地址或精确私有金额。空白不披露。','Enter verified information suitable for anonymised disclosure. Use the licence and ownership documents as evidence. Omit names, registration numbers, addresses and exact private amounts. Blank items are omitted.') }}</p>
+    <form method="post" class="grid" action="{{ P }}{{ I }}/targets/{{ t.id }}/teaser-studio/profile">
+      {% for edition, label in [('zh', T('中文稿','Chinese edition')), ('en', T('英文稿','English edition'))] %}
+      <fieldset>
+        <legend>{{ label }}</legend>
+        {% for key, labels in profile_fields.items() %}
+        <label class="wide">{{ T(labels[0], labels[1]) }}
+          <textarea name="{{ key }}_{{ edition }}" maxlength="450" rows="2">{{ profile.get(edition, {}).get(key, '') }}</textarea>
+        </label>
+        {% endfor %}
+      </fieldset>
+      {% endfor %}
+      <label>{{ T('成立年份（对外仅披露大致时期）','Founding year (shared as an approximate period)') }}
+        <input type="number" name="teaser_founded_year" min="1900" max="{{ fin_years()[-1]|int + 1 }}" value="{{ t.founded_year or '' }}">
+      </label>
+      {% for key, label, choices, current in [
+        ('deal_type', T('交易方式','Transaction type'), DEAL_TYPES, t.deal_type),
+        ('sale_reason', T('出售原因','Reason for sale'), SALE_REASONS, t.sale_reason),
+        ('founder_transition', T('创始人交接','Founder transition'), FOUNDER_TRANSITION, t.founder_transition)] %}
+      <label>{{ label }}
+        <select name="teaser_{{ key }}">
+          <option value="">{{ T('未核实或不披露','Unknown or withheld') }}</option>
+          {% for value, caption in choices.items() %}
+          <option value="{{ value }}" {{ 'selected' if value == current }}>{{ L(caption) }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endfor %}
+      <label>{{ T('已核实债务状态','Verified debt status') }}
+        <select name="debt_status">
+          <option value="">{{ T('未核实或不披露','Unknown or withheld') }}</option>
+          {% for code, labels in debt_statuses.items() %}
+          <option value="{{ code }}" {{ 'selected' if profile.get('debt_status') == code }}>{{ T(labels[0], labels[1]) }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <fieldset>
+        <legend>{{ T('如有存续债务，选择债权人类别','For outstanding debt, select creditor classes') }}</legend>
+        {% for code, labels in debt_types.items() %}
+        <label class="check"><input type="checkbox" name="debt_type" value="{{ code }}"
+          {{ 'checked' if code in profile.get('debt_types', []) }}> {{ T(labels[0], labels[1]) }}</label>
+        {% endfor %}
+      </fieldset>
+      <div class="wide"><button type="submit">{{ T('保存简介资料','Save teaser disclosures') }}</button></div>
+    </form>
+  </details>
   <div class="actions">
     <form method="post" action="{{ P }}{{ I }}/targets/{{ t.id }}/teaser-studio/draft"><input type="hidden" name="language" value="both"><button>{{ T('生成中英文草稿','Draft both editions') }}</button></form>
     <form method="post" action="{{ P }}{{ I }}/targets/{{ t.id }}/teaser-studio/draft"><input type="hidden" name="language" value="zh"><button>{{ T('生成中文草稿','Draft Chinese teaser') }}</button></form>

@@ -102,6 +102,7 @@ FOUNDER_TRANSITION = {
     "none": "交割后即退出 Leaves at closing",
     "6m": "留任约6个月协助交接 Stays about 6 months for handover",
     "12m": "留任约12个月 Stays about 12 months",
+    "2y": "可留任约两年协助交接 Willing to stay for around two years",
     "24m": "可留任2年以上 Can stay 2 years or more",
 }
 
