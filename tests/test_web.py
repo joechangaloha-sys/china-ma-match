@@ -179,7 +179,11 @@ def test_dashboard_teaser_launcher_opens_selected_studio(app, db_url, lang, labe
     params = {"target_id": project.id}
     redirect = manager.get(shortcut, params=params, follow_redirects=False)
     assert redirect.status_code == 303 and redirect.headers["location"] == destination
-    assert manager.get(destination).status_code == 200
+    studio = manager.get(destination)
+    assert studio.status_code == 200
+    assert (studio.text.index('id="studio-documents"')
+            < studio.text.index(f'src="/{lang}/internal/teaser-demo/orchid-zh.mp4"')
+            < studio.text.index("data-studio-upload"))
     assert manager.get(shortcut, params={"target_id": 0}).status_code == 404
     assert client(app, SELLER).get(shortcut, params=params).status_code == 403
 
