@@ -4,15 +4,16 @@ Every route here requires a signed-in deal manager. The pages are marked interna
 """
 
 from pathlib import Path
+import re
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, PlainTextResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import (analytics, auth, authority, buyers, datacheck, dealstatus, documents, fees, infomemo, listing, matching, offers,
                 pipeline, plans, teaser)
-from .. import config, upload_security
+from .. import config, upload_security, teaser_studio, pdf_export
 from ..models import (Adviser, AuditEvent, Buyer, Document, ExpertReferral, ExtractedField, InfoMemo,
                       MandateAuthorization, Match, Target, Teaser, User)
 from ..taxonomy import FOUNDER_TRANSITION, INVENTORY, PAYMENT_TERMS, PERMITS, PREMISES, TIMING
@@ -161,6 +162,7 @@ async def target_create(request: Request, user: User = Depends(dm), s: Session =
     s.add(t)
     s.flush()
     auth.log(s, user, "mandate_created", target_id=t.id)
+    s.commit()
     return RedirectResponse(f"{I}/targets/{t.id}", status_code=303)
 
 
@@ -269,7 +271,7 @@ async def target_data(target_id: int, request: Request, user: User = Depends(dm)
 def target_datacheck(target_id: int, user: User = Depends(dm), s: Session = Depends(get_session)):
     t = _t(s, target_id)
     try:
-        dc = datacheck.run(s, t)
+        dc = datacheck.run(s, t, use_llm=False)
     except ValueError as exc:
         return back(f"{I}/targets/{t.id}#data", str(exc))
     auth.log(s, user, "data_check", target_id=t.id, findings=len(dc.findings), generated_by=dc.generated_by)
@@ -312,6 +314,35 @@ async def doc_upload(target_id: int, kind: str = Form("other"), file: UploadFile
     return back(f"{I}/targets/{t.id}#documents", "Uploaded")
 
 
+@router.post("/targets/{target_id}/documents/batch")
+async def doc_upload_batch(target_id: int, request: Request, kind: str = Form("other"), files: list[UploadFile] = File(...),
+                           studio: bool = Form(False), user: User = Depends(dm), s: Session = Depends(get_session)):
+    """Batch upload with the same per-file quarantine and validation as a single upload."""
+    t = _t(s, target_id)
+    destination = f"{I}/targets/{t.id}" + ("/teaser-studio" if studio else "#documents")
+    if not files or len(files) > 50:
+        return back(destination, "Choose 1–50 files per batch.")
+    saved, errors = 0, []
+    for file in files:
+        try:
+            documents.save(s, t, user, kind, file.filename or "upload", await file.read(documents.MAX_BYTES + 1),
+                           file.content_type or "")
+            saved += 1
+        except ValueError as exc:
+            errors.append(f"{file.filename}: {exc}")
+    auth.log(s, user, "document_batch_upload", target_id=t.id, saved=saved, rejected=len(errors))
+    s.commit()
+    if studio and get_lang(request) == "zh":
+        message = f"{saved} 份文件已进入隔离区，等待安全扫描。"
+        if errors:
+            message += f" {len(errors)} 份未上传，请核对格式与大小。"
+        return back(destination, message)
+    message = f"{saved} files quarantined for scanning"
+    if errors:
+        message += f"; {len(errors)} rejected: " + " | ".join(errors[:3])
+    return back(destination, message)
+
+
 @router.get("/documents/{doc_id}")
 def doc_view(doc_id: int, request: Request, user: User = Depends(dm), s: Session = Depends(get_session)):
     doc = s.get(Document, doc_id) or not_found()
@@ -333,6 +364,98 @@ def doc_extract(doc_id: int, user: User = Depends(dm), s: Session = Depends(get_
     return back(f"{I}/targets/{doc.target_id}#documents", f"{len(fields)} 个数字待审核 figures to review")
 
 
+@router.get("/targets/{target_id}/teaser-studio", response_class=HTMLResponse)
+def teaser_studio_page(target_id: int, request: Request, user: User = Depends(dm),
+                       s: Session = Depends(get_session)):
+    t = _t(s, target_id)
+    return render(request, "teaser_studio.html", user, portal="internal", t=t,
+                  analysis=teaser_studio.analyse(t), FIN_FIELDS=datacheck.FIN_FIELDS,
+                  CHECKLIST=documents.CHECKLIST,
+                  sources=[doc for doc in t.documents if upload_security.usable(doc)])
+
+
+@router.post("/targets/{target_id}/teaser-studio/documents/{document_id}/process")
+def teaser_studio_process(target_id: int, document_id: int, request: Request, user: User = Depends(dm),
+                          s: Session = Depends(get_session)):
+    doc = s.scalar(select(Document).where(Document.id == document_id, Document.target_id == target_id)
+                   .with_for_update()) or not_found()
+    status, count = teaser_studio.process_document(s, doc, user)
+    labels = {
+        "processed": ("处理完成", "Processed"),
+        "infected": ("检测到风险，文件继续隔离", "Threat detected. File remains isolated."),
+        "error": ("安全扫描未完成", "Security scan incomplete"),
+        "unreadable": ("未识别到文本，请核对原件", "No readable text. Check the source document."),
+        "no_figures": ("未提取到财务数值", "No financial figures extracted"),
+        "quarantined": ("文件仍处于隔离状态", "File is still quarantined"),
+    }
+    message = labels[status][0 if get_lang(request) == "zh" else 1]
+    s.commit()
+    if request.headers.get("accept") == "application/json":
+        return {"status": status, "count": count, "message": message}
+    return back(f"{I}/targets/{target_id}/teaser-studio", message)
+
+
+@router.post("/targets/{target_id}/teaser-studio/transcribe")
+def teaser_studio_transcribe(target_id: int, request: Request, document_id: int = Form(...),
+                             period: str = Form(...), field: str = Form(...), value: float = Form(...),
+                             unit: str = Form(...), page: int = Form(...), quote: str = Form(...),
+                             user: User = Depends(dm), s: Session = Depends(get_session)):
+    doc = s.get(Document, document_id)
+    if doc is None or doc.target_id != target_id:
+        return not_found()
+    destination = f"{I}/targets/{target_id}/teaser-studio"
+    try:
+        documents.transcribe(s, doc, user, period, field, value, unit, page, quote)
+    except ValueError:
+        return back(destination, "请核对资料安全状态、年度、科目、金额、单位、页码及原文。"
+                    if get_lang(request) == "zh" else "Check source clearance, year, metric, amount, unit, page and transcription.")
+    s.commit()
+    return back(destination, "手工录入数值已提交复核。" if get_lang(request) == "zh" else "Transcribed amount submitted for review.")
+
+
+@router.post("/targets/{target_id}/teaser-studio/extract")
+def teaser_studio_extract(target_id: int, user: User = Depends(dm), s: Session = Depends(get_session)):
+    t = _t(s, target_id)
+    count = teaser_studio.extract_all(s, t, user, use_llm=False)
+    if t.status in ("draft", "documents_requested"):
+        t.status = "extraction_review"
+    auth.log(s, user, "studio_extraction_run", target_id=t.id, fields=count)
+    s.commit()
+    return back(f"{I}/targets/{t.id}/teaser-studio", f"{count} new source-linked figures extracted")
+
+
+@router.post("/targets/{target_id}/teaser-studio/draft")
+def teaser_studio_draft(target_id: int, request: Request, language: str = Form("zh"), user: User = Depends(dm),
+                        s: Session = Depends(get_session)):
+    t = s.scalar(select(Target).where(Target.id == target_id).with_for_update()) or not_found()
+    if language not in (*teaser.LANGUAGES, "both"):
+        raise HTTPException(400, "Unknown language")
+    try:
+        artifacts = teaser_studio.draft_bilingual(s, t) if language == "both" else [teaser_studio.draft(s, t, language)]
+    except ValueError as exc:
+        s.rollback()
+        return back(f"{I}/targets/{target_id}/teaser-studio",
+                    "请先确认最近年度的营业收入和净利润。" if get_lang(request) == "zh" else str(exc))
+    for artifact in artifacts:
+        auth.log(s, user, "studio_teaser_draft", target_id=t.id, teaser_id=artifact.id,
+                 generated_by=artifact.generated_by)
+    s.commit()
+    return back(f"{I}/targets/{t.id}/teaser-studio",
+                "已根据确认后的财务数值生成匿名简介草稿。" if get_lang(request) == "zh"
+                else "Anonymous teaser draft generated from confirmed figures")
+
+
+@router.get("/teasers/{teaser_id}/pdf")
+def teaser_pdf(teaser_id: int, preview: bool = False, user: User = Depends(dm), s: Session = Depends(get_session)):
+    artifact = s.get(Teaser, teaser_id) or not_found()
+    auth.log(s, user, "teaser_pdf_export", target_id=artifact.target_id, teaser_id=artifact.id)
+    safe_code = re.sub(r"[^A-Za-z0-9_-]+", "-", artifact.target.code_name).strip("-")[:60] or "Teaser"
+    filename = f"Easy-Deal-{safe_code}-{artifact.language}-v{artifact.version}.pdf"
+    return Response(pdf_export.teaser_pdf(artifact), media_type="application/pdf",
+                    headers={"Content-Disposition": f'{"inline" if preview else "attachment"}; filename="{filename}"',
+                             "Cache-Control": "no-store"})
+
+
 @router.post("/documents/{doc_id}/data-room")
 def doc_data_room(doc_id: int, user: User = Depends(dm), s: Session = Depends(get_session)):
     doc = s.get(Document, doc_id) or not_found()
@@ -344,18 +467,23 @@ def doc_data_room(doc_id: int, user: User = Depends(dm), s: Session = Depends(ge
 
 
 @router.post("/fields/{field_id}/review")
-def field_review(field_id: int, decision: str = Form(...), value: str = Form(""), user: User = Depends(dm),
+def field_review(field_id: int, decision: str = Form(...), value: str = Form(""), studio: bool = Form(False),
+                 user: User = Depends(dm),
                  s: Session = Depends(get_session)):
     f = s.get(ExtractedField, field_id) or not_found()
+    destination = f"{I}/targets/{f.target_id}" + ("/teaser-studio#studio-reconciliation" if studio else "#documents")
+    if decision not in {"confirm", "reject"}:
+        raise HTTPException(400, "Unknown review decision")
     try:
         corrected = num(value)
     except ValueError:
-        return back(f"{I}/targets/{f.target_id}#documents", "Value must be a number")
+        return back(destination, "Value must be a number")
     try:
         documents.review(s, f, user, decision == "confirm", corrected)
     except ValueError as exc:
-        return back(f"{I}/targets/{f.target_id}#documents", str(exc))
-    return back(f"{I}/targets/{f.target_id}#documents")
+        return back(destination, str(exc))
+    s.commit()
+    return back(destination)
 
 
 # ---------------------------------------------------------------- matching and pipeline

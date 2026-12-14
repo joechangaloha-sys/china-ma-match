@@ -7,6 +7,19 @@ a secure operating system for a concierge pilot, not an open marketplace.
 
 Background research and design notes are kept privately, outside this repository. Current status and next steps: [handoff.md](handoff.md).
 
+## Intelligent Teaser Construction Studio (14 Dec 2026)
+
+Deal managers can open `/zh/internal/targets/{id}/teaser-studio` or the matching English route after signing in.
+The studio batch-uploads up to 50 files into the existing quarantine, processes security-cleared PDF, XLSX, DOCX,
+CSV/TXT and Chinese scanned images locally, and extracts three years of financial and corporate-income-tax data.
+A100000 concepts remain distinct: accounting profit (利润总额), net profit (净利润), taxable income
+(应纳税所得额) and corporate income tax (应纳所得税额). Every proposed figure retains its document, page,
+source text, extraction method and confidence. Cross-document conflicts, gaps and tax reconciliations generate
+follow-up questions. Only deal-manager-confirmed figures can update teaser inputs; existing re-identification,
+evidence review, seller approval and release controls remain in force. Chinese and English drafts use the same
+layout and can be exported as professional Easy Deal PDFs. See [technical and operating guide](docs/AUTOMATED_TEASER_STUDIO.md)
+and [demonstration script](docs/TEASER_STUDIO_DEMO.md). Two complete fictional packages are under `demo_packages/`.
+
 ## Upload quarantine and pilot access (31 Oct 2026)
 
 Uploads are quarantined before any parsing, review or download. The private **Upload security**

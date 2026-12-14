@@ -8,6 +8,37 @@ Research brief for Kimi (26 Oct): `docs/kimi-handoff.md`; Kimi writes its findin
 
 Keep this file current after each meaningful piece of work (Joe's standing instruction).
 
+The Teaser Studio provides upload, sequential batch scanning and extraction, inline source
+review, generation of both language drafts and protected PDF preview and download. It
+leaves unusable files isolated and reuses drafts when the inputs and checks match.
+
+PR #36 follow-up: the teaser PDF now localises the transaction overview from existing saved
+teaser facts, including sector, province, financial bands and transaction type. Both editions
+use separators supported by their PDF fonts. The Linux acceptance run uses the committed
+exporter for both fictional companies and checks the four outputs in Poppler.
+
+## Teaser Studio follow-up — 14 December 2026
+
+PR #36 adds an evidence-linked transcription flow for handwriting and unclear scans, a bounded local
+OCR contrast retry, more conservative A100000/A105000 extraction, and Poppler/ClamAV binaries in
+the standard container build. The legacy extraction route also enforces local-only processing.
+Studio drafts require confirmed values linked to originals that still pass the integrity check.
+Encrypted files require an authorised, locally unlocked copy. The scanner still needs current signatures.
+
+## Automated teaser construction studio — 14 December 2026
+
+Branch `chatgpt/automated-teaser-studio` adds batch quarantine uploads, local PDF/XLSX/DOCX/image processing,
+macOS Vision or local Tesseract Chinese OCR, A100000/A105000 extraction, three-year financial reconciliation and
+automatic follow-up questions. Local OCR uses Tesseract or macOS Vision when available and a bundled RapidOCR/ONNX
+fallback verified against the fictional Chinese scan. Accounting profit, net profit, taxable income and income tax remain separate.
+Every proposed value retains document/page/source text/confidence and needs deal-manager confirmation before it can
+seed the existing anonymised bilingual teaser engine. Existing re-identification, evidence, seller-approval and
+release gates remain unchanged. The new bilingual studio exports institutional Easy Deal PDFs. Two complete fictional
+packages (stable Project Orchid and volatile/loss-recovery Project Ember), focused end-to-end tests, operating guide
+and video script are included. No external AI, provider account, production deployment, publication or main merge was
+performed. Validation: 243 tests passed; bilingual desktop/mobile browser QA passed with no horizontal overflow.
+PR: https://github.com/joechangaloha-sys/china-ma-match/pull/36
+
 ## Public marketing sitemap — 24 November 2026
 
 [Pull request 25](https://github.com/joechangaloha-sys/china-ma-match/pull/25) adds anonymous crawl instructions and a sitemap for the Chinese and English introduction and services pages on the production marketing branch. Private routes retain the existing demo gate. The production rollout and Google sitemap submission are pending.

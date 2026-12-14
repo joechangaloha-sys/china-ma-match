@@ -96,24 +96,29 @@ def localised(f: dict, language: str) -> dict:
 def draft_offline(target: Target, f: dict, language: str) -> dict:
     f = localised(f, language)
     if language == "en":
+        tenure = f", operating for {f['years_operating']}" if target.founded_year is not None else ""
+        team = [f"Team of {f['employees_band']}"] if target.employees is not None else []
         return {
             "headline": f"{f['code_name']}: {f['sector_en']} company in {f['region'] or f['province']}",
-            "summary": (f"An established {f['sector_en'].lower()} business in {f['province']} province, operating for "
-                        f"{f['years_operating']}. Revenue {f['revenue_band']}, net profit {f['net_profit_band']}. "
+            "summary": (f"A {f['sector_en'].lower()} business in {f['province']} province{tenure}. "
+                        f"Revenue {f['revenue_band']}, net profit {f['net_profit_band']}. "
                         f"Transaction: {f['deal_type']}."),
-            "highlights": [f"Team of {f['employees_band']}", f"Reason for sale: {f['sale_reason']}"],
+            "highlights": [*team, f"Reason for sale: {f['sale_reason']}"],
             "ideal_buyer": f"Strategic buyer in {f['sector_en'].lower()} or adjacent industries.",
         }
+    tenure = f"，经营{f['years_operating']}" if target.founded_year is not None else ""
+    team = [f"员工规模{f['employees_band']}"] if target.employees is not None else []
     return {
         "headline": f"{f['code_name']}：{f['region'] or f['province']}{f['sector_zh']}企业",
-        "summary": (f"位于{f['province']}的{f['sector_zh']}企业，经营{f['years_operating']}。"
+        "summary": (f"位于{f['province']}的{f['sector_zh']}企业{tenure}。"
                     f"年营业收入{f['revenue_band']}，净利润{f['net_profit_band']}。交易方式：{f['deal_type']}。"),
-        "highlights": [f"员工规模{f['employees_band']}", f"出售原因：{f['sale_reason']}"],
+        "highlights": [*team, f"出售原因：{f['sale_reason']}"],
         "ideal_buyer": f"{f['sector_zh']}及上下游产业方。",
     }
 
 
-def draft(session: Session, target: Target, language: str = "zh", use_llm: bool = True) -> Teaser:
+def draft(session: Session, target: Target, language: str = "zh", use_llm: bool = True, *,
+          reuse_current_draft: bool = False) -> Teaser:
     if language not in LANGUAGES:
         raise ValueError("Unknown language")
     f = facts(target)
@@ -129,9 +134,15 @@ def draft(session: Session, target: Target, language: str = "zh", use_llm: bool 
     body['listing_claims'] = {k: v for k, v in listing.card(target).items()
                               if k not in {'ready', 'checks', 'checks_as_of'}}
     score, findings = reid.check(target, body)
-    version = 1 + max((t.version for t in target.teasers if t.language == language), default=0)
+    source_hash = release.source_digest(target)
+    latest = max((t for t in target.teasers if t.language == language), key=lambda t: t.version, default=None)
+    if (reuse_current_draft and latest and latest.status == "draft"
+            and latest.source_hash == source_hash and latest.body == body
+            and latest.reid_score == score and latest.reid_findings == findings):
+        return latest
+    version = 1 + (latest.version if latest else 0)
     teaser = Teaser(target=target, version=version, language=language, body=body, reid_score=score,
-                    reid_findings=findings, generated_by=generated_by, source_hash=release.source_digest(target))
+                    reid_findings=findings, generated_by=generated_by, source_hash=source_hash)
     session.add(teaser)
     session.flush()
     return teaser

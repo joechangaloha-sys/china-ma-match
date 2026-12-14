@@ -19,7 +19,14 @@ from .models import DataCheck, Target
 FIN_FIELDS = {  # per year, RMB m
     "revenue": "营业收入 Revenue",
     "gross_profit": "毛利 Gross profit",
+    "accounting_profit": "利润总额 Accounting profit",
     "net_profit": "净利润 Net profit",
+    "taxable_income": "应纳税所得额 Taxable income",
+    "income_tax": "应纳所得税额 Corporate income tax",
+    "actual_income_tax": "实际应纳所得税额 Actual corporate income tax payable",
+    "post_adjustment_income": "纳税调整后所得 Income after tax adjustments",
+    "tax_adjustment_increase": "纳税调整增加额 Upward tax adjustments",
+    "tax_adjustment_decrease": "纳税调整减少额 Downward tax adjustments",
     "total_assets": "总资产 Total assets",
     "total_liabilities": "总负债 Total liabilities",
     "cash": "货币资金 Cash",
@@ -101,6 +108,9 @@ def rules(target: Target) -> list[dict]:
                                 "变动的原因是什么，是否可持续？What drove the change, and will it last?"))
 
     np_ = _f(target, latest, "net_profit")
+    accounting_profit = _f(target, latest, "accounting_profit")
+    taxable_income = _f(target, latest, "taxable_income")
+    income_tax = _f(target, latest, "income_tax")
     if rev and np_ is not None:
         margin = np_ / rev
         if margin < 0:
@@ -114,6 +124,18 @@ def rules(target: Target) -> list[dict]:
     if rev and gp is not None and np_ is not None and np_ > gp:
         out.append(_finding("np_above_gp", "high", "consistency", "净利润高于毛利 Net profit above gross profit.",
                             "请核对是否有营业外收入或数据录入错误。Check for non-operating income or an entry error."))
+    if accounting_profit is not None and taxable_income is not None:
+        adjustment = taxable_income - accounting_profit
+        if abs(adjustment) > max(abs(accounting_profit) * 0.2, 0.5):
+            out.append(_finding("tax_adjustment", "medium", "tax",
+                                f"应纳税所得额与会计利润相差 {adjustment:+g} 百万元 Taxable income differs from accounting profit by RMB {adjustment:+g}m.",
+                                "请提供纳税调整项目明细及相关附表。Please provide the tax-adjustment reconciliation and supporting schedules."))
+    if taxable_income is not None and income_tax is not None and taxable_income > 0:
+        effective = income_tax / taxable_income
+        if effective < 0.12 or effective > 0.30:
+            out.append(_finding("tax_rate", "medium", "tax",
+                                f"申报企业所得税约为应纳税所得额的 {effective:.1%} Corporate income tax is {effective:.1%} of taxable income.",
+                                "请说明适用税率、税收优惠、抵免及弥补亏损情况。Please explain the applicable rate, incentives, credits and loss carryforwards."))
 
     assets, liab = _f(target, latest, "total_assets"), _f(target, latest, "total_liabilities")
     if assets and liab is not None and liab / assets > 0.7:
