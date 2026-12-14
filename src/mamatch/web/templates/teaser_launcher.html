@@ -9,9 +9,11 @@
       </select>
     </label>
     <button type="submit">{{ T("创建项目简介", "Create a Teaser") }}</button>
+    {% include "teaser_demo_video.html" %}
   </form>
   {% else %}
   <p>{{ T("创建卖方项目后即可制作项目简介。", "Add a seller project to create a teaser.") }}</p>
   <a class="button" href="{{ P }}{{ I }}/targets/new">{{ T("新建卖方项目", "Add a Seller Project") }}</a>
+  {% include "teaser_demo_video.html" %}
   {% endif %}
 </section>

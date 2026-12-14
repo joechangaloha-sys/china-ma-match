@@ -82,6 +82,12 @@ legend { font-size: 13px; padding: 0 6px; }
 .teaser-launcher { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
 .teaser-launcher label { flex: 1 1 220px; max-width: 420px; min-width: 0; }
 .teaser-launcher select, .teaser-launcher button { min-height: 44px; }
+.teaser-demo[open] { flex-basis: 100%; }
+.teaser-demo summary { width: fit-content; max-width: 100%; margin: 0; padding: 11px 14px; min-height: 44px; border: 1px solid var(--rule); border-radius: 2px; font-weight: 600; }
+.teaser-demo summary:hover { background: var(--accent-soft); }
+.teaser-demo summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.teaser-demo p { margin: 12px 0 8px; color: var(--muted); }
+.teaser-demo video { display: block; width: min(100%, 840px); height: auto; background: var(--navy); }
 .teaser h3 { margin: 6px 0; font-size: 16px; }
 .teaser ul { margin: 6px 0; padding-left: 20px; }
 .findings { font-size: 13px; color: var(--bad); padding-left: 18px; }

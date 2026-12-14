@@ -40,7 +40,13 @@ Proposed values are marked, disputed values are withheld and missing values stay
 export or release record. Reviewers can correct and confirm figures directly, then generate the exportable
 version through the existing verified-data and release controls.
 Local Chrome verified the three-year fictional Orchid workflow in Chinese. Full regression: 261 passed.
-[PR #42](https://github.com/joechangaloha-sys/china-ma-match/pull/42) awaits production approval.
+[PR #42](https://github.com/joechangaloha-sys/china-ma-match/pull/42) was deployed and verified on live Orchid.
+
+## Chinese Orchid walkthrough
+
+The deal-manager dashboard and landing page show a 66-second Chinese Orchid video beside the teaser launcher.
+It covers batch upload, the private draft, three-year review, and the Chinese institutional PDF export. The
+same-site video uses the deal-manager access check and supports byte ranges for playback and seeking.
 
 ## Three-year institutional teaser and source-backed company profile
 

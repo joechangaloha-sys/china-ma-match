@@ -172,6 +172,8 @@ def test_dashboard_teaser_launcher_opens_selected_studio(app, db_url, lang, labe
         assert f'action="{shortcut}"' in response.text
         assert f'<button type="submit">{label}</button>' in response.text
         assert f'<option value="{project.id}">' in response.text
+        assert f'src="/{lang}/internal/teaser-demo/orchid-zh.mp4"' in response.text
+        assert ("观看中文操作演示" if lang == "zh" else "Watch the demo (Chinese)") in response.text
 
     destination = f"/{lang}/internal/targets/{project.id}/teaser-studio"
     params = {"target_id": project.id}
@@ -180,6 +182,17 @@ def test_dashboard_teaser_launcher_opens_selected_studio(app, db_url, lang, labe
     assert manager.get(destination).status_code == 200
     assert manager.get(shortcut, params={"target_id": 0}).status_code == 404
     assert client(app, SELLER).get(shortcut, params=params).status_code == 403
+
+
+def test_teaser_demo_streams_byte_ranges_for_deal_managers(app):
+    url = "/zh/internal/teaser-demo/orchid-zh.mp4"
+    response = client(app, DM).get(url, headers={"Range": "bytes=0-15"})
+    assert response.status_code == 206
+    assert response.headers["content-type"] == "video/mp4"
+    assert response.headers["content-range"].startswith("bytes 0-15/")
+    assert response.content[4:8] == b"ftyp"
+    assert client(app, SELLER).get(url).status_code == 403
+    assert client(app).get(url, follow_redirects=False).status_code == 303
 
 
 # ---------------------------------------------------------------- seller portal
