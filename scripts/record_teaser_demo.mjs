@@ -22,9 +22,8 @@ try {
   await page.getByLabel("演示访问密码", { exact: true }).fill("workflow-staging-demo");
   await button("进入演示").click();
   await button("以此身份进入 →").first().click();
-  // The redirected GET can arrive before the app finishes committing the demo session.
-  // Navigate to the intended screen after the cookie has been issued.
   assert((await context.cookies()).some(cookie => cookie.name === "mm_session"));
+  await page.waitForURL("**/zh/internal");
   await page.goto(base + "/zh/internal/targets/new", { waitUntil: "domcontentloaded" });
   await page.locator("#code_name").waitFor();
   await page.locator("#code_name").fill("Project Orchid");

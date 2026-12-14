@@ -15,7 +15,7 @@ jobs:
           fetch-depth: 0
       - name: Build audited application
         run: |
-          git diff --exit-code f22e82cdeb56ef6846094c195eff66db42adc9fc -- src Dockerfile demo_packages pyproject.toml uv.lock
+          git diff --exit-code d0f5b75f7803ba47004cdc3f2fe0dce26f560eb3 -- src Dockerfile demo_packages pyproject.toml uv.lock
           docker build -t teaser-demo .
       - name: Start isolated fictional environment
         run: |
