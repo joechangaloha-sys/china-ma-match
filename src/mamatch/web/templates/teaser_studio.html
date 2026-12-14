@@ -103,7 +103,14 @@
   </div>
   {% for artifact in t.teasers[:6] %}
   <article class="teaser"><p class="small muted">{{ artifact.language|upper }} · v{{ artifact.version }} · {{ artifact.generated_by }}</p><h3>{{ artifact.body.headline }}</h3><p>{{ artifact.body.summary }}</p>
-    <p><a href="{{ P }}{{ I }}/teasers/{{ artifact.id }}/pdf?preview=true" target="_blank" rel="noopener">{{ T('预览 PDF','Preview PDF') }}</a> · <a class="button ghost" href="{{ P }}{{ I }}/teasers/{{ artifact.id }}/pdf">{{ T('导出 PDF','Export PDF') }}</a> · <a href="{{ P }}{{ I }}/review/teaser/{{ artifact.id }}">{{ T('审核证据及版本','Review evidence and version') }}</a></p></article>
+    <div class="actions">
+      <a href="{{ P }}{{ I }}/teasers/{{ artifact.id }}/pdf?preview=true" target="_blank" rel="noopener">{{ T('预览简版','Preview brief') }}</a>
+      <a class="button ghost" href="{{ P }}{{ I }}/teasers/{{ artifact.id }}/pdf">{{ T('导出简版','Export brief') }}</a>
+      <a href="{{ P }}{{ I }}/teasers/{{ artifact.id }}/pdf?preview=true&amp;institutional=true" target="_blank" rel="noopener">{{ T('预览机构版','Preview institutional edition') }}</a>
+      <a class="button ghost" href="{{ P }}{{ I }}/teasers/{{ artifact.id }}/pdf?institutional=true">{{ T('导出机构版','Export institutional edition') }}</a>
+      <a href="{{ P }}{{ I }}/review/teaser/{{ artifact.id }}">{{ T('审核证据及版本','Review evidence and version') }}</a>
+    </div>
+  </article>
   {% endfor %}
 </section>
 <p><a href="{{ P }}{{ I }}/targets/{{ t.id }}">← {{ T('返回委托项目','Back to mandate') }}</a></p>

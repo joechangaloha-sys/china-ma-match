@@ -96,6 +96,20 @@ After the outer gate, these fictional accounts all use `demo-pass-2026`:
 | Pending buyer | `buyer.pending@demo.mamatch.test` |
 | Adviser | `adviser@demo.mamatch.test` |
 
+## Single-code visitor experience
+
+The demo gate is the visitor’s only password prompt. After entry, the login page shows the deal
+manager, seller, buyer and adviser cards. Switching roles keeps the demo gate session. Normal account
+sign-in remains available outside demo mode.
+
+For a fictional demonstration that needs an eight-character code, generate it from random characters
+in `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` and set it as `MAMATCH_DEMO_ACCESS_KEY` in the private
+deployment environment. Also set an independently generated `MAMATCH_DEMO_COOKIE_KEY` of at least
+32 characters. The eight-character gate limits submissions per client and per web process. For more
+than one web process, apply a shared rate limit at the reverse proxy as well. Changing the access
+code invalidates existing gate cookies. Enter the secrets only through the private deployment
+configuration and share the visitor code through the existing private invitation channel.
+
 ## If you need the demo passcode again
 
 Open the Lighthouse web terminal (`Login` / `OrcaTerm`) on the instance details page and run:

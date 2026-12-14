@@ -193,8 +193,8 @@ DEMO_ROLES = [
 
 
 @router.get("/login", response_class=HTMLResponse)
-def login_page(request: Request, next: str = "", email: str = "", user: User | None = Depends(current_user)):
-    if config.DEMO_MODE and not email:
+def login_page(request: Request, next: str = "", user: User | None = Depends(current_user)):
+    if config.DEMO_MODE:
         return render(request, "demo_roles.html", user, portal="public", roles=DEMO_ROLES)
     return render(request, "login.html", user, portal="public", next=next)
 
