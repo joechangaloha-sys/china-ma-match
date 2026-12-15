@@ -58,7 +58,7 @@ card includes the fiscal year, metric, amount and status, with source evidence a
 controls directly below them. Long source filenames and quotations wrap inside the card.
 On wider screens, the same evidence and controls appear in the financial table.
 Safari passed 14 bilingual viewport checks from 320 to 1440 px using all 15 Orchid figures.
-Full regression: 262 tests passed.
+Full regression: 262 tests passed. [PR #45](https://github.com/joechangaloha-sys/china-ma-match/pull/45).
 
 ## Three-year institutional teaser and source-backed company profile
 
