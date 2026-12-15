@@ -51,6 +51,15 @@ same-site video uses the deal-manager access check and supports byte ranges for 
 The Studio also shows the same walkthrough above the upload form for deal managers who open a project directly. Full regression: 262 passed.
 [PR #44](https://github.com/joechangaloha-sys/china-ma-match/pull/44).
 
+## Teaser Studio financial review on mobile
+
+The three-year review gives each figure its own card on narrow screens in both editions. Each
+card includes the fiscal year, metric, amount and status, with source evidence and review
+controls directly below them. Long source filenames and quotations wrap inside the card.
+On wider screens, the same evidence and controls appear in the financial table.
+Safari passed 14 bilingual viewport checks from 320 to 1440 px using all 15 Orchid figures.
+Full regression: 262 tests passed. [PR #45](https://github.com/joechangaloha-sys/china-ma-match/pull/45).
+
 ## Three-year institutional teaser and source-backed company profile
 
 Institutional PDFs can carry a three-year confirmed financial table and an anonymised operating

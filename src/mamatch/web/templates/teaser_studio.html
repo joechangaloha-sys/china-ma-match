@@ -2,7 +2,7 @@
 {% block title %}{{ T('智能项目简介构建工作台','Intelligent Teaser Construction Studio') }}{% endblock %}
 {% block page_class %} studio-page{% endblock %}
 {% block page_assets %}
-<link rel="stylesheet" href="/static/teaser-studio.css?v=review-draft-1">
+<link rel="stylesheet" href="/static/teaser-studio.css?v=financial-review-2">
 <script src="/static/teaser-studio.js?v=review-draft-1" defer></script>
 {% endblock %}
 {% block body %}
@@ -183,11 +183,23 @@
   <h2>{{ T('三年财务复核','Three-year financial review') }}</h2>
   {% if analysis.reconciled %}
   <p class="studio-intro">{{ T('逐项核对提取值、原件及页码。仅已确认数值可用于草稿。','Check figures against the original file and page. Only confirmed figures feed the draft.') }}</p>
-  <div class="tbl studio-financials" tabindex="0" role="region" aria-label="{{ T('财务复核表','Financial review table') }}"><table class="small">
-    <tr><th>{{ T('年度','Year') }}</th><th>{{ T('科目','Metric') }}</th><th class="num">{{ T('人民币百万元','RMB m') }}</th><th>{{ T('状态','Status') }}</th><th>{{ T('原始资料、页码、原文及置信度','Document, page, source text and confidence') }}</th></tr>
+  <div class="tbl studio-financials" role="region" aria-label="{{ T('财务复核表','Financial review table') }}">
+  <table class="small" role="table">
+    <thead role="rowgroup"><tr role="row">
+      <th scope="col" role="columnheader">{{ T('年度','Year') }}</th>
+      <th scope="col" role="columnheader">{{ T('科目','Metric') }}</th>
+      <th scope="col" role="columnheader" class="num">{{ T('人民币百万元','RMB m') }}</th>
+      <th scope="col" role="columnheader">{{ T('状态','Status') }}</th>
+      <th scope="col" role="columnheader">{{ T('原始资料、页码、原文及置信度','Document, page, source text and confidence') }}</th>
+    </tr></thead>
+    <tbody role="rowgroup">
     {% for row in analysis.reconciled %}
-    <tr><td>{{ row.period }}</td><td>{{ L(row.label) }}{% if row.conflict %} <span class="pill high">{{ T('不一致','conflict') }}</span>{% endif %}</td><td class="num">{{ '%g'|format(row.value) }}</td><td><span class="studio-status">{{ T('已确认','Confirmed') if row.status == 'confirmed' else T('待复核','To review') }}</span></td>
-      <td><details {% if row.status != 'confirmed' or row.conflict %}open{% endif %}><summary>{{ T('查看来源','View sources') }} ({{ row.sources|length }})</summary>{% for source in row.sources %}<div class="studio-source">
+    <tr role="row">
+      <td role="cell" class="studio-review-year">{{ row.period }}</td>
+      <td role="cell" class="studio-review-metric">{{ L(row.label) }}{% if row.conflict %} <span class="pill high">{{ T('不一致','conflict') }}</span>{% endif %}</td>
+      <td role="cell" class="num">{{ '%g'|format(row.value) }} <span class="studio-review-unit" aria-hidden="true">{{ T('人民币百万元','RMB m') }}</span></td>
+      <td role="cell"><span class="studio-status">{{ T('已确认','Confirmed') if row.status == 'confirmed' else T('待复核','To review') }}</span></td>
+      <td role="cell" class="studio-review-evidence"><details {% if row.status != 'confirmed' or row.conflict %}open{% endif %}><summary>{{ T('查看来源','View sources') }} ({{ row.sources|length }})</summary>{% for source in row.sources %}<div class="studio-source">
         <b>{{ source.document }}</b>{% if source.page %} · {{ T('页','Page') }} {{ source.page }}{% endif %} · {{ '%.0f'|format(source.confidence*100) }}% · {{ '%g'|format(source.value) }}<br><code>{{ source.quote }}</code>
         {% if source.status == 'proposed' %}
         <form method="post" class="inline" action="{{ P }}{{ I }}/fields/{{ source.id }}/review">
@@ -213,6 +225,7 @@
         {% endif %}
       </div>{% endfor %}</details></td></tr>
     {% endfor %}
+    </tbody>
   </table></div>
   {% else %}<p class="empty">{{ T('尚无提取结果。','No extraction results yet.') }}</p>{% endif %}
   <p><a href="{{ P }}{{ I }}/targets/{{ t.id }}#documents">{{ T('逐项确认或驳回提取数值','Confirm or reject extracted figures individually') }} →</a></p>

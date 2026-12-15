@@ -65,9 +65,11 @@
 .studio-disclosure form { margin-top: 12px; }
 .studio-card fieldset { min-inline-size: 0; }
 .studio-financials table { min-width: 610px; }
-.studio-financials thead th, .studio-financials th { padding: 10px 12px; background: var(--wash); white-space: normal; }
+.studio-financials th { padding: 10px 12px; background: var(--wash); white-space: normal; }
 .studio-financials td { padding: 10px 12px; }
 .studio-financials .num { text-align: right; }
+.studio-review-unit { display: none; }
+.studio-financials .studio-review-evidence { overflow-wrap: anywhere; }
 .studio-source { margin: 8px 0 12px; }
 .studio-source code { white-space: pre-wrap; }
 .studio-source button { padding: 5px 9px; font-size: .76rem; }
@@ -75,6 +77,32 @@
 .studio-correction form { align-items: end; }
 .studio-card .actions { gap: 8px; }
 .studio-card .teaser .button { white-space: normal; }
+@media (max-width: 840px) {
+  .studio-financials { overflow: visible; }
+  .studio-financials table, .studio-financials tbody { display: block; min-width: 0; }
+  /* Keep column headings available to assistive technology. */
+  .studio-financials thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+  .studio-financials tbody tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px 12px; padding: 12px; align-items: baseline;
+    border: 1px solid var(--rule); background: var(--wash);
+  }
+  .studio-financials tbody tr + tr { margin-top: 8px; }
+  .studio-financials td { min-width: 0; padding: 0; border: 0; }
+  .studio-review-year { grid-column: 1 / -1; color: var(--muted); }
+  .studio-review-metric { grid-column: 1 / -1; font-weight: 600; }
+  .studio-financials .num { text-align: left; white-space: normal; }
+  .studio-review-unit { display: block; color: var(--muted); font: 400 .72rem system-ui, sans-serif; }
+  .studio-financials td > .studio-status { display: inline-block; }
+  .studio-financials .studio-review-evidence { grid-column: 1 / -1; border-top: 1px solid var(--rule); }
+  .studio-review-evidence > details > summary {
+    display: list-item; min-height: 44px; padding-block: 11px;
+  }
+  .studio-review-evidence input { max-width: 100%; }
+}
 @media (max-width: 640px) {
   .studio-working-profile div { grid-template-columns: 1fr; gap: 2px; }
   .studio-page header.bar .who form { display: inline-flex; width: auto; }
