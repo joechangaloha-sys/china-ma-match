@@ -51,7 +51,8 @@ same-site video uses the deal-manager access check and supports byte ranges for 
 The Studio also shows the same walkthrough above the upload form for deal managers who open a project directly. Full regression: 262 passed.
 [PR #44](https://github.com/joechangaloha-sys/china-ma-match/pull/44).
 Both placements now use the 68-second Chinese Orchid walkthrough with the iPhone Safari review cards,
-confirmation status, and expandable evidence.
+confirmation status, and expandable evidence. Full regression: 262 passed.
+[PR #46](https://github.com/joechangaloha-sys/china-ma-match/pull/46).
 
 ## Teaser Studio financial review on mobile
 
