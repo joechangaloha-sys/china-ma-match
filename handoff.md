@@ -675,3 +675,7 @@ only under 640px, so laptops are unchanged.
   backed up as `beijing/live-2026-11-30` and merged with the open-pages gate (#26) in #27.
 - **Deploy:** `deploy/lighthouse/deploy_beijing.sh [branch]` switches `/opt/mamatch-src` to GitHub, builds
   `easydeal-beijing:<commit>`, updates the pinned tag and restarts only `web`. `--rollback` restores the previous tag.
+
+## Easy Deal favicon (19 Dec 2026)
+
+[PR #47](https://github.com/joechangaloha-sys/china-ma-match/pull/47) adds the approved vermilion 成 seal to both language editions through the pilot, services and shared templates. SVG, ICO and Apple touch assets live in the public static directory. All 262 tests passed for 66db6f1.
